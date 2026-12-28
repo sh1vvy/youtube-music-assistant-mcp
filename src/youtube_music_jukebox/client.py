@@ -17,17 +17,17 @@ from ytmusicapi.exceptions import YTMusicGatedError, YTMusicServerError, YTMusic
 from ytmusicapi.helpers import get_authorization, sapisid_from_cookie
 from ytmusicapi.models.content.enums import LikeStatus, PlaylistSortOrder
 
-from ytmusic_muse import ids
-from ytmusic_muse.accounts import Channel, fetch_channels, find_channel
-from ytmusic_muse.config import Selection, Settings, write_private_json
-from ytmusic_muse.errors import (
+from youtube_music_jukebox import ids
+from youtube_music_jukebox.accounts import Channel, fetch_channels, find_channel
+from youtube_music_jukebox.config import Selection, Settings, write_private_json
+from youtube_music_jukebox.errors import (
     AuthExpiredError,
     AuthRequiredError,
+    JukeboxError,
     PlayerError,
-    YtMusicMuseError,
 )
-from ytmusic_muse.launch import command_text
-from ytmusic_muse.shaping import cap_sections, music_url, page, prune, redact_error
+from youtube_music_jukebox.launch import command_text
+from youtube_music_jukebox.shaping import cap_sections, music_url, page, prune, redact_error
 
 SearchFilter = Literal[
     "songs", "videos", "albums", "artists", "playlists", "community_playlists",
@@ -105,7 +105,7 @@ class YtMusicClient:
                 language=self.settings.language, location=self.settings.location, **kwargs
             )
         except YTMusicUserError as exc:
-            raise YtMusicMuseError(redact_error(str(exc))) from exc
+            raise JukeboxError(redact_error(str(exc))) from exc
 
     def _stamp(self) -> tuple[Any, ...]:
         def mtime(path: Path) -> int | None:
@@ -150,10 +150,10 @@ class YtMusicClient:
         """Run an upstream call and translate everything that can go wrong."""
         try:
             return action()
-        except YtMusicMuseError:
+        except JukeboxError:
             raise
         except YTMusicGatedError as exc:
-            raise YtMusicMuseError(
+            raise JukeboxError(
                 "YouTube Music wants a confirmation first. Open https://music.youtube.com with "
                 "this channel, try the same action there once, and answer the dialog."
             ) from exc
@@ -164,25 +164,25 @@ class YtMusicClient:
             if retry and any(f"HTTP {code}" in text for code in (500, 502, 503, 504)):
                 return self._run(name, action, retry=False)
             if "HTTP 429" in text:
-                raise YtMusicMuseError(
+                raise JukeboxError(
                     "YouTube Music is rate limiting requests. Wait a few minutes."
                 ) from exc
             if "HTTP 404" in text or "HTTP 400" in text:
-                raise YtMusicMuseError(
+                raise JukeboxError(
                     f"YouTube Music rejected the request ({name}). The ID may be wrong or gone. "
                     + redact_error(text)
                 ) from exc
-            raise YtMusicMuseError(f"YouTube Music failed ({name}): {redact_error(text)}") from exc
+            raise JukeboxError(f"YouTube Music failed ({name}): {redact_error(text)}") from exc
         except YTMusicUserError as exc:
-            raise YtMusicMuseError(redact_error(str(exc))) from exc
+            raise JukeboxError(redact_error(str(exc))) from exc
         except requests.RequestException as exc:
             if retry:
                 return self._run(name, action, retry=False)
-            raise YtMusicMuseError(
+            raise JukeboxError(
                 "YouTube Music could not be reached. Check the internet connection."
             ) from exc
         except (KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
-            raise YtMusicMuseError(
+            raise JukeboxError(
                 f"YouTube Music returned something unexpected ({name}). The item may not exist, "
                 "or YouTube changed its website and ytmusicapi needs an update."
             ) from exc
@@ -203,7 +203,7 @@ class YtMusicClient:
         result = self._run(method, lambda: getattr(api, method)(*args, **kwargs), retry=False)
         status = result.get("status") if isinstance(result, dict) else result
         if isinstance(status, str) and "FAILED" in status:
-            raise YtMusicMuseError(
+            raise JukeboxError(
                 "YouTube Music refused the change. The playlist may belong to another channel, "
                 "or the item is unavailable."
             )
@@ -250,7 +250,7 @@ class YtMusicClient:
         try:
             info = api.get_account_info()
         except requests.RequestException as exc:
-            raise YtMusicMuseError("YouTube Music could not be reached.") from exc
+            raise JukeboxError("YouTube Music could not be reached.") from exc
         except Exception as exc:  # signed-out responses lack the account header
             raise self._expired() from exc
         self._session_verified = True
@@ -271,8 +271,8 @@ class YtMusicClient:
 
     def switch_account(self, account: str) -> dict[str, Any]:
         if self.settings.user_id:
-            raise YtMusicMuseError(
-                "The channel is fixed by YTMUSIC_MUSE_USER_ID. Remove that setting to switch."
+            raise JukeboxError(
+                "The channel is fixed by YTM_JUKEBOX_USER_ID. Remove that setting to switch."
             )
         channel = find_channel(self.channels(), account)
         self.select(channel, self._headers())
@@ -294,9 +294,9 @@ class YtMusicClient:
         try:
             info = api.get_account_info()
         except requests.RequestException as exc:
-            raise YtMusicMuseError("YouTube Music could not be reached. Nothing changed.") from exc
+            raise JukeboxError("YouTube Music could not be reached. Nothing changed.") from exc
         except Exception as exc:
-            raise YtMusicMuseError(
+            raise JukeboxError(
                 f"YouTube Music did not accept {channel.name}. Nothing changed."
             ) from exc
         if channel.handle and info.get("channelHandle"):
@@ -304,7 +304,7 @@ class YtMusicClient:
         else:
             same = info.get("accountName") == channel.name
         if not same:
-            raise YtMusicMuseError("YouTube Music opened a different channel. Nothing changed.")
+            raise JukeboxError("YouTube Music opened a different channel. Nothing changed.")
         write_private_json(self.settings.selection_file, asdict(channel.selection()))
 
     # -- catalogue ------------------------------------------------------------
@@ -318,7 +318,7 @@ class YtMusicClient:
         exact_spelling: bool = False,
     ) -> dict[str, Any]:
         if not query.strip():
-            raise YtMusicMuseError("The search query is empty.")
+            raise JukeboxError("The search query is empty.")
         limit = clamp(limit, 1, 100)
         options: dict[str, Any] = {}
         if scope:
@@ -327,7 +327,7 @@ class YtMusicClient:
             if scope == "uploads":  # upload search does not support filters
                 filter = None
             elif filter not in {None, "songs", "albums", "artists", "playlists"}:
-                raise YtMusicMuseError(
+                raise JukeboxError(
                     "Library search supports the filters songs, albums, artists and playlists."
                 )
         if exact_spelling:
@@ -346,7 +346,7 @@ class YtMusicClient:
         details = dict(song.get("videoDetails") or {})
         playable = song.get("playabilityStatus") or {}
         if not details:
-            raise YtMusicMuseError(
+            raise JukeboxError(
                 "That song is not available"
                 + (f": {playable['reason']}" if playable.get("reason") else ".")
             )
@@ -367,7 +367,7 @@ class YtMusicClient:
         if album.startswith("OLAK5uy"):
             found = self._call("get_album_browse_id", album)
             if not found:
-                raise YtMusicMuseError("That album could not be found.")
+                raise JukeboxError("That album could not be found.")
             return str(found)
         return album
 
@@ -444,7 +444,7 @@ class YtMusicClient:
         shuffle: bool = False,
     ) -> dict[str, Any]:
         if not video_id and not playlist_id:
-            raise YtMusicMuseError("Provide video_id or playlist_id.")
+            raise JukeboxError("Provide video_id or playlist_id.")
         result = self._watch(
             videoId=ids.video_id(video_id) if video_id else None,
             playlistId=ids.playlist_id(playlist_id) if playlist_id else None,
@@ -460,7 +460,7 @@ class YtMusicClient:
             return identifier
         found = self._watch(videoId=ids.video_id(identifier), limit=1).get(tab)
         if not found:
-            raise YtMusicMuseError(f"YouTube Music has no {tab} for this song.")
+            raise JukeboxError(f"YouTube Music has no {tab} for this song.")
         return str(found)
 
     def get_lyrics(self, browse_id: str, *, timestamps: bool = False) -> dict[str, Any]:
@@ -468,7 +468,7 @@ class YtMusicClient:
             "get_lyrics", self._song_tab(browse_id, "lyrics", "MPLY"), timestamps=timestamps
         )
         if not lyrics:
-            raise YtMusicMuseError("YouTube Music has no lyrics for this song.")
+            raise JukeboxError("YouTube Music has no lyrics for this song.")
         return {"result": prune(lyrics)}
 
     def get_song_related(self, browse_id: str) -> dict[str, Any]:
@@ -480,12 +480,12 @@ class YtMusicClient:
             video_id = f"MPTC{ids.video_id(video_id)}"
         try:
             credits = self._call("get_song_credits", video_id)
-        except YtMusicMuseError:
+        except JukeboxError:
             # Credits belong to the song; a music video only knows them via its audio version.
             watch = self._watch(videoId=video_id.removeprefix("MPTC"), limit=1)
             other = (next(iter(watch["tracks"]), {}).get("counterpart") or {}).get("videoId")
             if not other:
-                raise YtMusicMuseError("YouTube Music has no credits for this song.") from None
+                raise JukeboxError("YouTube Music has no credits for this song.") from None
             credits = self._call("get_song_credits", f"MPTC{other}")
         return {"result": prune(credits)}
 
@@ -506,14 +506,14 @@ class YtMusicClient:
     def charts(self, *, country: str = "ZZ") -> dict[str, Any]:
         country = country.strip().upper()
         if len(country) != 2:
-            raise YtMusicMuseError("Use a two-letter country code such as US, or ZZ for global.")
+            raise JukeboxError("Use a two-letter country code such as US, or ZZ for global.")
         for _ in range(2):  # YouTube sometimes leaves the charts out of a response
             result = dict(self._call("get_charts", country=country))
             result.pop("countries", None)
             if result:
                 break
         else:
-            raise YtMusicMuseError(f"YouTube Music returned no charts for {country}. Try again.")
+            raise JukeboxError(f"YouTube Music returned no charts for {country}. Try again.")
         return {"country": country, "result": cap_sections(prune(result), 20)}
 
     def mood_categories(self) -> dict[str, Any]:
@@ -538,7 +538,7 @@ class YtMusicClient:
                     found = self._call("get_mood_playlists", entry["params"])
                     limit = clamp(limit, 1, 100)
                     return {"category": titles[-1], **page(found, limit=limit)}
-        raise YtMusicMuseError(f"No such mood or genre. Available: {', '.join(titles)}")
+        raise JukeboxError(f"No such mood or genre. Available: {', '.join(titles)}")
 
     # -- podcasts -------------------------------------------------------------
     def get_podcast(self, podcast_id: str, *, limit: int = 50) -> dict[str, Any]:
@@ -617,7 +617,7 @@ class YtMusicClient:
         for hit in self._call("search", query, filter="songs", limit=20) if query else []:
             if hit.get("videoId") == video_id and hit.get("feedbackTokens"):
                 return hit, hit["feedbackTokens"]
-        raise YtMusicMuseError(
+        raise JukeboxError(
             "YouTube Music does not offer to save this one. Music videos cannot be saved to "
             "the library; like it, or search for the song version."
         )
@@ -631,7 +631,7 @@ class YtMusicClient:
             return {**result, "changed": False}
         token = tokens.get("add" if saved else "remove")
         if not token:
-            raise YtMusicMuseError("YouTube Music did not offer this change for the song.")
+            raise JukeboxError("YouTube Music did not offer this change for the song.")
         self._feedback([token])
         return {**result, "changed": True}
 
@@ -639,7 +639,7 @@ class YtMusicClient:
         response = self._write(method, tokens)
         replies = response.get("feedbackResponses") if isinstance(response, dict) else None
         if not replies or not all(reply.get("isProcessed") for reply in replies):
-            raise YtMusicMuseError("YouTube Music did not apply the change.")
+            raise JukeboxError("YouTube Music did not apply the change.")
 
     def save_collection(self, playlist_id: str, *, saved: bool = True) -> dict[str, Any]:
         if playlist_id.strip().startswith("MPREb") or "/browse/MPREb" in playlist_id:
@@ -662,20 +662,20 @@ class YtMusicClient:
         song = self._call("get_song", video_id, auth=True)
         response = self._write("add_history_item", song)
         if getattr(response, "status_code", 204) != 204:
-            raise YtMusicMuseError("YouTube Music did not record the play.")
+            raise JukeboxError("YouTube Music did not record the play.")
         return {"video_id": video_id, "added": True}
 
     def remove_from_history(self, video_ids: list[str]) -> dict[str, Any]:
         self._require_auth()
         if self.selection().page_id:
-            raise YtMusicMuseError(
+            raise JukeboxError(
                 "YouTube Music does not let brand channels remove history through this API."
             )
         wanted = {ids.video_id(value) for value in video_ids}
         history = self._call("get_history", auth=True) or []
         hits = [i for i in history if i.get("videoId") in wanted and i.get("feedbackToken")]
         if not hits:
-            raise YtMusicMuseError("None of these songs are in the recent history.")
+            raise JukeboxError("None of these songs are in the recent history.")
         self._feedback([item["feedbackToken"] for item in hits], "remove_history_items")
         return {"removed": [{"video_id": i["videoId"], "title": i.get("title")} for i in hits]}
 
@@ -689,7 +689,7 @@ class YtMusicClient:
         names = {name.casefold(): name for name in profile}
         missing = [artist for artist in artists if artist.casefold() not in names]
         if missing or not artists:
-            raise YtMusicMuseError(
+            raise JukeboxError(
                 f"Not offered by YouTube Music: {', '.join(missing) or '(empty list)'}. "
                 "Use names from ytm_taste_profile."
             )
@@ -702,9 +702,9 @@ class YtMusicClient:
     def _editable(playlist_id: str) -> str:
         playlist_id = ids.playlist_id(playlist_id)
         if playlist_id == "LM":
-            raise YtMusicMuseError("Liked Music is changed by rating songs: use ytm_rate_song.")
+            raise JukeboxError("Liked Music is changed by rating songs: use ytm_rate_song.")
         if playlist_id.startswith(("OLAK5uy", "RD", "SE")):
-            raise YtMusicMuseError("Albums, mixes and automatic playlists cannot be edited.")
+            raise JukeboxError("Albums, mixes and automatic playlists cannot be edited.")
         return playlist_id
 
     @staticmethod
@@ -722,7 +722,7 @@ class YtMusicClient:
     ) -> dict[str, Any]:
         title = title.strip()
         if not title or len(title) > 150 or "<" in title or ">" in title:
-            raise YtMusicMuseError("Titles need 1 to 150 characters and cannot contain < or >.")
+            raise JukeboxError("Titles need 1 to 150 characters and cannot contain < or >.")
         songs = self._video_ids(video_ids or [])
         first, rest = songs[:MAX_SONGS_PER_EDIT], songs[MAX_SONGS_PER_EDIT:]
         created = self._write(
@@ -734,7 +734,7 @@ class YtMusicClient:
             source_playlist=ids.playlist_id(source_playlist) if source_playlist else None,
         )
         if not isinstance(created, str):
-            raise YtMusicMuseError("YouTube Music did not create the playlist.")
+            raise JukeboxError("YouTube Music did not create the playlist.")
         result = {
             "playlist_id": created,
             "title": title,
@@ -747,7 +747,7 @@ class YtMusicClient:
                 chunk = rest[start : start + MAX_SONGS_PER_EDIT]
                 self._write("add_playlist_items", created, chunk, duplicates=True)
                 result["songs_added"] += len(chunk)
-        except YtMusicMuseError as exc:  # the playlist exists: report it, do not hide it
+        except JukeboxError as exc:  # the playlist exists: report it, do not hide it
             result["warning"] = f"Only {result['songs_added']} of {len(songs)} songs added. {exc}"
         return result
 
@@ -773,9 +773,9 @@ class YtMusicClient:
         }
         changes = {key: value for key, value in changes.items() if value is not None}
         if not changes:
-            raise YtMusicMuseError("Nothing to change was given.")
+            raise JukeboxError("Nothing to change was given.")
         if changes.get("title") == "":
-            raise YtMusicMuseError("A playlist needs a title.")
+            raise JukeboxError("A playlist needs a title.")
         if changes.get("description") == "":
             changes["description"] = " "  # an empty string would be ignored upstream
         response = self._write("edit_playlist", playlist_id, **changes)
@@ -792,7 +792,7 @@ class YtMusicClient:
         playlist_id = self._editable(playlist_id)
         songs = self._video_ids(video_ids)
         if not songs:
-            raise YtMusicMuseError("No songs were given.")
+            raise JukeboxError("No songs were given.")
         skipped: list[str] = []
         if not allow_duplicates:
             tracks = self._call("get_playlist", playlist_id, limit=MAX_ITEMS).get("tracks") or []
@@ -805,17 +805,17 @@ class YtMusicClient:
                 chunk = songs[start : start + MAX_SONGS_PER_EDIT]
                 self._write("add_playlist_items", playlist_id, chunk, duplicates=True)
                 added += len(chunk)
-        except YtMusicMuseError as exc:
+        except JukeboxError as exc:
             if not added:
                 raise
-            raise YtMusicMuseError(f"Only {added} of {len(songs)} songs were added. {exc}") from exc
+            raise JukeboxError(f"Only {added} of {len(songs)} songs were added. {exc}") from exc
         return {"playlist_id": playlist_id, "added": songs, "already_present": skipped}
 
     def _own_tracks(self, playlist_id: str) -> list[dict[str, Any]]:
         playlist = self._call("get_playlist", playlist_id, limit=MAX_ITEMS, auth=True)
         tracks = [t for t in playlist.get("tracks") or [] if t.get("setVideoId")]
         if not tracks:
-            raise YtMusicMuseError(
+            raise JukeboxError(
                 "This playlist is empty, or it belongs to another channel. "
                 "Check the active channel with ytm_list_accounts."
             )
@@ -832,14 +832,14 @@ class YtMusicClient:
         playlist_id = self._editable(playlist_id)
         songs, entries = set(self._video_ids(video_ids or [])), set(set_video_ids or [])
         if not songs and not entries:
-            raise YtMusicMuseError("Give video_ids or set_video_ids to remove.")
+            raise JukeboxError("Give video_ids or set_video_ids to remove.")
         hits = [
             track
             for track in self._own_tracks(playlist_id)
             if track.get("videoId") in songs or track["setVideoId"] in entries
         ]
         if not hits:
-            raise YtMusicMuseError("None of these songs are in the playlist.")
+            raise JukeboxError("None of these songs are in the playlist.")
         removed: list[dict[str, Any]] = []
         for start in range(0, len(hits), MAX_SONGS_PER_EDIT):
             chunk = hits[start : start + MAX_SONGS_PER_EDIT]
@@ -854,7 +854,7 @@ class YtMusicClient:
         playlist_id = self._editable(playlist_id)
         tracks = self._own_tracks(playlist_id)
         if not (1 <= position <= len(tracks) and 1 <= new_position <= len(tracks)):
-            raise YtMusicMuseError(f"Positions go from 1 to {len(tracks)}.")
+            raise JukeboxError(f"Positions go from 1 to {len(tracks)}.")
         moved = tracks.pop(position - 1)
         result = {"title": moved.get("title"), "from": position, "to": new_position}
         if position == new_position:
@@ -877,7 +877,7 @@ class YtMusicClient:
             "songs": playlist.get("trackCount"),
         }
         if playlist.get("owned") is False:
-            raise YtMusicMuseError(
+            raise JukeboxError(
                 f"'{summary['title']}' belongs to someone else or to another of your channels. "
                 "To remove it from the library use ytm_save_collection with saved=false."
             )
@@ -897,7 +897,7 @@ class YtMusicClient:
         playlist_id = ids.playlist_id(invite_url)
         token = parse_qs(urlparse(invite_url.strip()).query).get("jct", [""])[0]
         if not token:
-            raise YtMusicMuseError("That is not a collaboration invite link (it has no jct part).")
+            raise JukeboxError("That is not a collaboration invite link (it has no jct part).")
         self._write("join_collaborative_playlist", playlist_id, token)
         return {"playlist_id": playlist_id, "joined": True}
 
@@ -915,19 +915,19 @@ class YtMusicClient:
     def upload_song(self, file_path: str) -> dict[str, Any]:
         self._require_auth()
         if self.selection().page_id:
-            raise YtMusicMuseError(
+            raise JukeboxError(
                 "YouTube Music uploads belong to personal accounts, not brand channels. "
                 "Switch to the personal account first."
             )
         path = Path(file_path).expanduser()
         if path.suffix.lower() not in {".mp3", ".m4a", ".wma", ".flac", ".ogg"}:
-            raise YtMusicMuseError("Only mp3, m4a, wma, flac and ogg files can be uploaded.")
+            raise JukeboxError("Only mp3, m4a, wma, flac and ogg files can be uploaded.")
         if not path.is_file():
-            raise YtMusicMuseError("That file does not exist.")
+            raise JukeboxError("That file does not exist.")
         response = self._write("upload_song", str(path))
         if "SUCCEEDED" not in str(getattr(response, "value", response)):
             code = getattr(response, "status_code", None)
-            raise YtMusicMuseError(
+            raise JukeboxError(
                 "This file was uploaded before."
                 if code == 409
                 else f"YouTube Music refused the upload (HTTP {code})."
@@ -948,7 +948,7 @@ class YtMusicClient:
 
     # -- local playback -------------------------------------------------------
     def _player(self, action: str, **args: Any) -> dict[str, Any]:
-        from ytmusic_muse.player import player_command
+        from youtube_music_jukebox.player import player_command
 
         result = player_command(self.settings, action, **args)
         queue, position = result.pop("queue", None) or [], result.get("queue_position") or 0
@@ -978,7 +978,7 @@ class YtMusicClient:
 
     def _playable(self) -> None:
         """Fail before doing any network work when this computer cannot play."""
-        from ytmusic_muse.player import supported
+        from youtube_music_jukebox.player import supported
 
         if problem := supported():
             raise PlayerError(problem)
@@ -989,7 +989,7 @@ class YtMusicClient:
         queue_limit = clamp(queue_limit, 1, 100)
         try:
             tracks = self._queue_tracks(self._watch(videoId=video_id, limit=queue_limit)["tracks"])
-        except YtMusicMuseError:
+        except JukeboxError:
             tracks = []  # the song itself may still play
         if not tracks or tracks[0]["videoId"] != video_id:
             tracks = [{"videoId": video_id}, *(t for t in tracks if t["videoId"] != video_id)]
@@ -1000,7 +1000,7 @@ class YtMusicClient:
         hits = self._call("search", query, filter="songs", limit=5) or []
         hit = next((h for h in hits if h.get("videoId")), None)
         if not hit:
-            raise YtMusicMuseError(f"No song found for: {query}")
+            raise JukeboxError(f"No song found for: {query}")
         return self.play_song(str(hit["videoId"]), queue_limit=queue_limit)
 
     def _collection_tracks(self, identifier: str, limit: int) -> list[dict[str, Any]]:
@@ -1014,7 +1014,7 @@ class YtMusicClient:
                 tracks = self._call("get_playlist", playlist_id, limit=limit).get("tracks")
         queue = self._queue_tracks(tracks)[:limit]
         if not queue:
-            raise YtMusicMuseError("There are no playable tracks in it.")
+            raise JukeboxError("There are no playable tracks in it.")
         return queue
 
     def play_playlist(
@@ -1049,12 +1049,12 @@ class YtMusicClient:
         if playlist_id:
             tracks += self._collection_tracks(playlist_id, 500)
         if not tracks:
-            raise YtMusicMuseError("Give video_ids, a playlist_id or an album ID.")
+            raise JukeboxError("Give video_ids, a playlist_id or an album ID.")
         where = "next" if play_next else "end"
         return self._player("add", tracks=tracks, position=where, start=True)
 
     def queue(self, *, limit: int = 50, offset: int = 0) -> dict[str, Any]:
-        from ytmusic_muse.player import player_command
+        from youtube_music_jukebox.player import player_command
 
         status = player_command(self.settings, "now_playing")
         current = status.get("queue_position") or 0

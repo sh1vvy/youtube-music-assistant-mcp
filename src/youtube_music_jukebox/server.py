@@ -12,8 +12,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from ytmusic_muse import __version__
-from ytmusic_muse.client import (
+from youtube_music_jukebox import __version__
+from youtube_music_jukebox.client import (
     LibraryOrder,
     Privacy,
     Rating,
@@ -25,7 +25,7 @@ from ytmusic_muse.client import (
     UploadKind,
     YtMusicClient,
 )
-from ytmusic_muse.errors import YtMusicMuseError
+from youtube_music_jukebox.errors import JukeboxError
 
 TOOLSETS = ("catalog", "podcasts", "account", "library", "playlists", "uploads", "playback")
 
@@ -80,10 +80,10 @@ def create_server(
             f"Unknown toolset: {', '.join(sorted(unknown))}. Choose from {', '.join(TOOLSETS)}."
         )
     server = MCPServer(
-        name="ytmusic-muse",
+        name="youtube-music-jukebox-mcp",
         title="YouTube Music",
         version=__version__,
-        website_url="https://github.com/sh1vvy/ytmusic-muse",
+        website_url="https://github.com/sh1vvy/youtube-music-jukebox-mcp",
         instructions=INSTRUCTIONS,
         log_level="WARNING",
     )
@@ -99,7 +99,7 @@ def create_server(
             async def call(*args: Any, **kwargs: Any) -> dict[str, Any]:
                 try:
                     return await asyncio.to_thread(function, *args, **kwargs)
-                except YtMusicMuseError as exc:
+                except JukeboxError as exc:
                     raise ToolError(str(exc)) from exc
 
             return server.tool(title=title, annotations=annotations)(call)
@@ -607,10 +607,10 @@ def create_server(
         """Change the queue: jump to a position, remove a position, move a position to
         new_position, shuffle the upcoming songs, or clear them."""
         if action in {"jump", "remove", "move"} and position is None:
-            raise YtMusicMuseError(f"'{action}' needs a position.")
+            raise JukeboxError(f"'{action}' needs a position.")
         if action == "move":
             if new_position is None:
-                raise YtMusicMuseError("'move' needs a new_position.")
+                raise JukeboxError("'move' needs a new_position.")
             return yt.player("move", position=position, new_position=new_position)
         if action in {"jump", "remove"}:
             return yt.player(action, position=position)

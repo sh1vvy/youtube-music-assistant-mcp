@@ -15,7 +15,8 @@ First public release.
 - Toolsets, read-only mode, paging and an optional HTTP transport.
 
 ### Changed
-- `ytmusic-muse-auth` is now `ytmusic-muse login`.
+- The project was called `ytmusic-muse` before. `ytmusic-muse-auth` is now
+  `youtube-music-jukebox-mcp login`.
 - Charts default to global, and the country is no longer fixed to India.
 - The player reports its real state, skips unavailable tracks and quits when idle.
 

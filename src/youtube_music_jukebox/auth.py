@@ -19,8 +19,8 @@ from typing import Any
 
 from ytmusicapi.helpers import initialize_headers
 
-from ytmusic_muse.config import Settings
-from ytmusic_muse.errors import YtMusicMuseError
+from youtube_music_jukebox.config import Settings
+from youtube_music_jukebox.errors import JukeboxError
 
 ORIGIN = "https://music.youtube.com"
 REQUIRED_COOKIE = "__Secure-3PAPISID"
@@ -41,7 +41,7 @@ class _SilentLogger:
 def _build(cookie: str, extra: dict[str, str] | None = None) -> dict[str, str]:
     names = {part.partition("=")[0].strip() for part in cookie.split(";")}
     if REQUIRED_COOKIE not in names or not names.intersection(SESSION_COOKIES):
-        raise YtMusicMuseError(
+        raise JukeboxError(
             "These cookies do not belong to a signed-in YouTube Music session. Open "
             "https://music.youtube.com in that browser, sign in, and try again."
         )
@@ -56,21 +56,24 @@ def _build(cookie: str, extra: dict[str, str] | None = None) -> dict[str, str]:
 def headers_from_browser(browser: str, profile: str | None = None) -> dict[str, str]:
     browser = browser.lower()
     if browser not in BROWSERS:
-        raise YtMusicMuseError(f"Unknown browser '{browser}'. Choose from: {', '.join(BROWSERS)}.")
+        raise JukeboxError(f"Unknown browser '{browser}'. Choose from: {', '.join(BROWSERS)}.")
     # yt-dlp reports blocked data as missing, so look first.
-    if _is_blocked(_browser_folders()[browser]):
-        raise YtMusicMuseError(_blocked_message(browser))
+    folder = _browser_folders().get(browser)
+    if folder is None:
+        raise JukeboxError(f"{browser.capitalize()} is not available on this system.")
+    if _is_blocked(folder):
+        raise JukeboxError(_blocked_message(browser))
     from yt_dlp.cookies import extract_cookies_from_browser
 
     try:
         jar = extract_cookies_from_browser(browser, profile, logger=_SilentLogger())
     except FileNotFoundError as exc:
         where = f" profile '{profile}'" if profile else ""
-        raise YtMusicMuseError(f"No {browser}{where} cookies were found on this computer.") from exc
+        raise JukeboxError(f"No {browser}{where} cookies were found on this computer.") from exc
     except PermissionError as exc:
-        raise YtMusicMuseError(_blocked_message(browser)) from exc
+        raise JukeboxError(_blocked_message(browser)) from exc
     except Exception as exc:
-        raise YtMusicMuseError(
+        raise JukeboxError(
             f"Could not read {browser} cookies ({type(exc).__name__}). "
             "Try Firefox, or log in with copied request headers."
         ) from exc
@@ -88,7 +91,7 @@ def headers_from_jar(jar: Any, browser: str) -> dict[str, str]:
             continue
         cookies[cookie.name] = cookie.value
     if not cookies and sys.platform == "win32" and browser not in {"firefox"}:
-        raise YtMusicMuseError(
+        raise JukeboxError(
             f"{browser} on Windows encrypts its cookies so other programs cannot read them. "
             "Sign in with Firefox and use --browser firefox, or use copied request headers."
         )
@@ -99,13 +102,13 @@ def headers_from_text(text: str) -> dict[str, str]:
     """Accept raw request headers, a "Copy as cURL" command or a saved browser.json."""
     text = text.strip()
     if not text:
-        raise YtMusicMuseError("No request headers were provided.")
+        raise JukeboxError("No request headers were provided.")
     pairs: dict[str, str] = {}
     if text.startswith("{"):
         try:
             pairs = {str(k).lower(): str(v) for k, v in json.loads(text).items()}
         except ValueError as exc:
-            raise YtMusicMuseError("That JSON could not be read.") from exc
+            raise JukeboxError("That JSON could not be read.") from exc
     elif text.startswith("curl"):
         pairs = _parse_curl(text)
     else:
@@ -123,7 +126,7 @@ def headers_from_text(text: str) -> dict[str, str]:
                 pairs[bare] = lines[index]
             index += 1
     if "cookie" not in pairs:
-        raise YtMusicMuseError(
+        raise JukeboxError(
             "No Cookie header found. In the browser's Network tab, pick a POST request to "
             "music.youtube.com (such as 'browse') and copy its request headers."
         )
@@ -136,9 +139,7 @@ def _parse_curl(text: str) -> dict[str, str]:
         # $'...' is bash quoting that Chrome uses for special characters.
         words = shlex.split(text.replace("\\\n", " ").replace("^\n", " ").replace(" $'", " '"))
     except ValueError as exc:
-        raise YtMusicMuseError(
-            "That cURL command could not be read. Copy it as bash/POSIX."
-        ) from exc
+        raise JukeboxError("That cURL command could not be read. Copy it as bash/POSIX.") from exc
     pairs: dict[str, str] = {}
     for option, value in itertools.pairwise(words):
         if option in {"-H", "--header"}:

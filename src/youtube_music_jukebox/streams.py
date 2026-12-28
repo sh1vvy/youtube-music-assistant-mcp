@@ -16,8 +16,8 @@ from urllib.parse import parse_qs, urlparse
 
 import requests
 
-from ytmusic_muse.config import Settings
-from ytmusic_muse.errors import PlayerError
+from youtube_music_jukebox.config import Settings
+from youtube_music_jukebox.errors import PlayerError
 
 EXTRA_PATHS = ("/opt/homebrew/bin", "/usr/local/bin", str(Path.home() / ".local/bin"))
 RESOLVE_TIMEOUT = 60
@@ -99,7 +99,7 @@ class StreamResolver:
         hands out, and only some clients get a working one, at a lower quality.
         """
         anonymous = [(False, None), (False, ["web_music", "tv_simply"])]
-        login_allowed = os.environ.get("YTMUSIC_MUSE_PLAYBACK_LOGIN", "").lower() not in {
+        login_allowed = os.environ.get("YTM_JUKEBOX_PLAYBACK_LOGIN", "").lower() not in {
             "0", "false", "no", "off",
         }  # fmt: skip
         if login_allowed and self.settings.auth_file.is_file():
@@ -164,11 +164,11 @@ def _reason(error: Exception | None) -> str:
     if "not available" in text or "unavailable" in text:
         return "it is unavailable in your region or was removed."
     if "refused" in text:
-        return "YouTube refused the stream. Logging in, or updating ytmusic-muse, usually helps."
+        return "YouTube refused the stream. Logging in or updating this server usually helps."
     if "sign in" in text or "not a bot" in text or "confirm your age" in text:
         return "YouTube wants a signed-in session. Log in again, or try later."
     if "premium" in text or "members" in text:
         return "it needs a YouTube Music Premium membership."
     if "network" in text or "resolve host" in text or "timed out" in text:
         return "the network request failed."
-    return "yt-dlp found no playable stream. Updating ytmusic-muse and yt-dlp usually fixes this."
+    return "yt-dlp found no playable stream. Updating this server usually fixes that."

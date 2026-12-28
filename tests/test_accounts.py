@@ -5,11 +5,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from ytmusic_muse import cli
-from ytmusic_muse.accounts import fetch_channels, find_channel, find_previous, parse_channels
-from ytmusic_muse.client import YtMusicClient
-from ytmusic_muse.config import Selection, Settings
-from ytmusic_muse.errors import AuthExpiredError, YtMusicMuseError
+from youtube_music_jukebox import cli
+from youtube_music_jukebox.accounts import (
+    fetch_channels,
+    find_channel,
+    find_previous,
+    parse_channels,
+)
+from youtube_music_jukebox.client import YtMusicClient
+from youtube_music_jukebox.config import Selection, Settings
+from youtube_music_jukebox.errors import AuthExpiredError, JukeboxError
 
 
 class FakeSession:
@@ -75,7 +80,7 @@ def test_find_channel(switcher, wanted, expected):
 )
 def test_find_channel_never_guesses(switcher, wanted, message):
     channels = parse_channels(switcher)
-    with pytest.raises(YtMusicMuseError, match=message):
+    with pytest.raises(JukeboxError, match=message):
         find_channel(channels, wanted)
 
 
@@ -119,14 +124,14 @@ def test_wrong_identity_changes_nothing(client, switcher, monkeypatch):
         "build_api",
         lambda self, headers, sel: FakeSession(switcher, sel, wrong=sel.page_id == "222"),
     )
-    with pytest.raises(YtMusicMuseError, match="Nothing changed"):
+    with pytest.raises(JukeboxError, match="Nothing changed"):
         client.switch_account("Mixes")
     assert client.selection().name == "Band"
 
 
 def test_environment_override_blocks_switching(logged_in):
     fixed = Settings(data_dir=logged_in.data_dir, user_id="111")
-    with pytest.raises(YtMusicMuseError, match="YTMUSIC_MUSE_USER_ID"):
+    with pytest.raises(JukeboxError, match="YTM_JUKEBOX_USER_ID"):
         YtMusicClient(fixed).switch_account("1")
     assert YtMusicClient(fixed).selection().page_id == "111"
 

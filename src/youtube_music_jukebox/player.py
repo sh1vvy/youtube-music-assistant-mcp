@@ -24,10 +24,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ytmusic_muse import __version__
-from ytmusic_muse.config import Settings, ensure_private_directory
-from ytmusic_muse.errors import PlayerError
-from ytmusic_muse.streams import StreamResolver, which
+from youtube_music_jukebox import __version__
+from youtube_music_jukebox.config import Settings, ensure_private_directory
+from youtube_music_jukebox.errors import PlayerError
+from youtube_music_jukebox.streams import StreamResolver, which
 
 IDLE_EXIT_SECONDS = 30 * 60
 PAUSED_EXIT_SECONDS = 12 * 60 * 60
@@ -697,12 +697,12 @@ def player_command(
 def _spawn(settings: Settings, path: Path) -> None:
     with open(path.parent / "player.log", "wb") as log:
         process = subprocess.Popen(
-            [sys.executable, "-m", "ytmusic_muse.player"],
+            [sys.executable, "-m", "youtube_music_jukebox.player"],
             stdin=subprocess.DEVNULL,
             stdout=log,
             stderr=log,
             start_new_session=True,
-            env={**os.environ, "YTMUSIC_MUSE_DATA_DIR": str(settings.data_dir)},
+            env={**os.environ, "YTM_JUKEBOX_DATA_DIR": str(settings.data_dir)},
         )
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:

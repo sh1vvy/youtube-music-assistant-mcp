@@ -9,7 +9,7 @@ from typing import Any
 from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 
-from ytmusic_muse.errors import YtMusicMuseError
+from youtube_music_jukebox.errors import JukeboxError
 
 
 def is_loopback(host: str) -> bool:
@@ -41,9 +41,9 @@ class RequireToken:
 
 def build_app(server: MCPServer, host: str, token: str | None) -> Any:
     if not is_loopback(host) and not token:
-        raise YtMusicMuseError(
+        raise JukeboxError(
             "Anyone who can reach this address could control your library. Set "
-            "YTMUSIC_MUSE_HTTP_TOKEN to a long random value first, or use --host 127.0.0.1."
+            "YTM_JUKEBOX_HTTP_TOKEN to a long random value first, or use --host 127.0.0.1."
         )
     security = None  # loopback: the SDK checks Host and Origin by itself
     if not is_loopback(host):

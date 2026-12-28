@@ -22,12 +22,12 @@ jobs:
       - name: Check that all version numbers match the tag
         run: |
           version="${GITHUB_REF_NAME#v}"
-          grep -qx "__version__ = \"$version\"" src/ytmusic_muse/__init__.py
+          grep -qx "__version__ = \"$version\"" src/youtube_music_jukebox/__init__.py
           test "$(jq -r .version server.json)" = "$version"
           test "$(jq -r '.packages[0].version' server.json)" = "$version"
           test "$(jq -r .version manifest.json)" = "$version"
       - run: uv build
-      - run: npx --yes @anthropic-ai/mcpb pack . ytmusic-muse.mcpb
+      - run: npx --yes @anthropic-ai/mcpb pack . youtube-music-jukebox-mcp.mcpb
       - uses: actions/upload-artifact@v7
         with:
           name: dist
@@ -35,7 +35,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: bundle
-          path: ytmusic-muse.mcpb
+          path: youtube-music-jukebox-mcp.mcpb
 
   pypi:
     needs: build
@@ -60,6 +60,6 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: bundle
-      - run: gh release create "$GITHUB_REF_NAME" ytmusic-muse.mcpb --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" youtube-music-jukebox-mcp.mcpb --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

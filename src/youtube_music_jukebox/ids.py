@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from urllib.parse import parse_qs, urlparse
 
-from ytmusic_muse.errors import YtMusicMuseError
+from youtube_music_jukebox.errors import JukeboxError
 
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 GENERIC_ID = re.compile(r"[A-Za-z0-9_-]+")
@@ -16,7 +16,7 @@ def parse_link(value: str) -> dict[str, str]:
     """Extract every ID a YouTube or YouTube Music link contains."""
     url = urlparse(value.strip())
     if url.scheme not in {"http", "https"} or (url.hostname or "") not in HOSTS:
-        raise YtMusicMuseError("Not a YouTube or YouTube Music link.")
+        raise JukeboxError("Not a YouTube or YouTube Music link.")
     query = parse_qs(url.query)
     parts = [part for part in url.path.split("/") if part]
     found: dict[str, str] = {}
@@ -40,7 +40,7 @@ def parse_link(value: str) -> dict[str, str]:
             else:
                 found["browse_id"] = identifier
     if not found:
-        raise YtMusicMuseError("That link does not point to a song, playlist, album or artist.")
+        raise JukeboxError("That link does not point to a song, playlist, album or artist.")
     return found
 
 
@@ -53,19 +53,17 @@ def _extract(value: str, key: str, what: str) -> str:
     if _is_link(value):
         found = parse_link(value)
         if key not in found:
-            raise YtMusicMuseError(f"That link does not contain {what}.")
+            raise JukeboxError(f"That link does not contain {what}.")
         value = found[key]
     if not GENERIC_ID.fullmatch(value):
-        raise YtMusicMuseError(f"'{value[:60]}' is not {what}. Search first to get an ID.")
+        raise JukeboxError(f"'{value[:60]}' is not {what}. Search first to get an ID.")
     return value
 
 
 def video_id(value: str) -> str:
     value = _extract(value, "video_id", "a song or video ID")
     if not VIDEO_ID.fullmatch(value):
-        raise YtMusicMuseError(
-            f"'{value[:60]}' is not a song or video ID. Search first to get one."
-        )
+        raise JukeboxError(f"'{value[:60]}' is not a song or video ID. Search first to get one.")
     return value
 
 
@@ -85,7 +83,5 @@ def album_id(value: str) -> str:
         found = parse_link(value)
         value = found.get("browse_id") or found.get("playlist_id") or ""
     if not value.startswith(("MPREb", "OLAK5uy")):
-        raise YtMusicMuseError(
-            "That is not an album ID or album link. Search with filter='albums'."
-        )
+        raise JukeboxError("That is not an album ID or album link. Search with filter='albums'.")
     return value

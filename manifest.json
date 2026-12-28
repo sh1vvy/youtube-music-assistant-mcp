@@ -1,18 +1,18 @@
 {
   "manifest_version": "0.4",
-  "name": "ytmusic-muse",
-  "display_name": "YouTube Music",
+  "name": "youtube-music-jukebox-mcp",
+  "display_name": "YouTube Music Jukebox",
   "version": "0.2.0",
   "description": "Search YouTube Music, manage your library and playlists, and play music on your computer.",
-  "long_description": "To use your own library, log in once in a terminal: `uvx ytmusic-muse login`. Playback needs mpv (macOS and Linux). Unofficial, not made or endorsed by Google.",
+  "long_description": "To use your own library, log in once in a terminal: `uvx youtube-music-jukebox-mcp login`. Playback needs mpv (macOS and Linux). Unofficial, not made or endorsed by Google.",
   "author": { "name": "Shivashish Bhunia", "url": "https://github.com/sh1vvy" },
-  "repository": { "type": "git", "url": "https://github.com/sh1vvy/ytmusic-muse" },
+  "repository": { "type": "git", "url": "https://github.com/sh1vvy/youtube-music-jukebox-mcp" },
   "server": {
     "type": "uv",
-    "entry_point": "src/ytmusic_muse/__main__.py",
+    "entry_point": "src/youtube_music_jukebox/__main__.py",
     "mcp_config": {
       "command": "uv",
-      "args": ["run", "--directory", "${__dirname}", "ytmusic-muse"]
+      "args": ["run", "--directory", "${__dirname}", "youtube-music-jukebox-mcp"]
     }
   },
   "tools_generated": true,

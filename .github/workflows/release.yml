@@ -13,12 +13,19 @@ jobs:
   test:
     uses: ./.github/workflows/ci.yml
 
-  build:
+  # Builds in the same job, so that releases need no GitHub artifact storage.
+  pypi:
     needs: test
     runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
       - name: Check that all version numbers match the tag
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -27,27 +34,6 @@ jobs:
           test "$(jq -r '.packages[0].version' server.json)" = "$version"
           test "$(jq -r .version manifest.json)" = "$version"
       - run: uv build
-      - run: npx --yes @anthropic-ai/mcpb pack . youtube-music-assistant-mcp.mcpb
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dist
-          path: dist/
-      - uses: actions/upload-artifact@v7
-        with:
-          name: bundle
-          path: youtube-music-assistant-mcp.mcpb
-
-  pypi:
-    needs: build
-    runs-on: ubuntu-latest
-    environment: pypi
-    permissions:
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: dist
-          path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
 
   github:
@@ -57,9 +43,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: bundle
+      - run: npx --yes @anthropic-ai/mcpb pack . youtube-music-assistant-mcp.mcpb
       - run: gh release create "$GITHUB_REF_NAME" youtube-music-assistant-mcp.mcpb --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

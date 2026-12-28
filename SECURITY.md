@@ -1,7 +1,7 @@
 # Security
 
 Please report problems privately through
-[GitHub security advisories](https://github.com/sh1vvy/youtube-music-jukebox-mcp/security/advisories/new),
+[GitHub security advisories](https://github.com/sh1vvy/youtube-music-assistant-mcp/security/advisories/new),
 not in a public issue. Never include cookies, headers or your `browser.json`.
 
 What this project protects:

@@ -1,9 +1,10 @@
-# YouTube Music Jukebox MCP
+# YouTube Music Assistant MCP
 
-<!-- mcp-name: io.github.sh1vvy/youtube-music-jukebox-mcp -->
+<!-- mcp-name: io.github.sh1vvy/youtube-music-assistant-mcp -->
 
-A YouTube Music [MCP server](https://modelcontextprotocol.io) with a built-in player. It lets an AI assistant search
-YouTube Music, manage your library and playlists, and play music out loud on your computer.
+A YouTube Music [MCP server](https://modelcontextprotocol.io) with a built-in player. It lets an AI
+assistant search YouTube Music, manage your library and playlists, and play music out loud on
+your computer.
 
 - **Plays music.** Songs, albums, playlists and radios play in the background through
   [mpv](https://mpv.io), with a real queue. No browser tab needed. (macOS and Linux)
@@ -15,7 +16,8 @@ YouTube Music, manage your library and playlists, and play music out loud on you
   Gemini CLI.
 
 > [!IMPORTANT]
-> This is an unofficial project, not made or endorsed by Google or YouTube. Please read
+> This is an unofficial project, not made or endorsed by Google or YouTube. It is also not
+> related to [Music Assistant](https://www.music-assistant.io), the home media server. Please read
 > [Good to know](#good-to-know) before you log in.
 
 ## Get started
@@ -25,7 +27,7 @@ install mpv (`brew install mpv`, or your Linux package manager) and
 [Deno](https://deno.com) or Node.js.
 
 ```bash
-uvx youtube-music-jukebox-mcp setup
+uvx youtube-music-assistant-mcp setup
 ```
 
 This logs you in, asks which channel to use, and connects the AI apps it finds. Restart the app
@@ -42,7 +44,7 @@ need one.
 
 ### Connect an app yourself
 
-`uvx youtube-music-jukebox-mcp install cursor` connects one app. Supported names: `claude-code`,
+`uvx youtube-music-assistant-mcp install cursor` connects one app. Supported names: `claude-code`,
 `claude-desktop`, `codex`, `cursor`, `vscode`, `windsurf`, `gemini`.
 
 For any other app, add this to its MCP settings:
@@ -52,14 +54,14 @@ For any other app, add this to its MCP settings:
   "mcpServers": {
     "ytmusic": {
       "command": "uvx",
-      "args": ["youtube-music-jukebox-mcp"]
+      "args": ["youtube-music-assistant-mcp"]
     }
   }
 }
 ```
 
 If a desktop app says it cannot find `uvx`, use the full path that
-`uvx youtube-music-jukebox-mcp install --print` shows.
+`uvx youtube-music-assistant-mcp install --print` shows.
 
 Apps that only connect to a public web address, such as ChatGPT in the browser, cannot use a
 local server like this one.
@@ -68,12 +70,12 @@ local server like this one.
 
 | Command | What it does |
 |---|---|
-| `uvx youtube-music-jukebox-mcp login` | Log in from a browser, or renew an expired login |
-| `uvx youtube-music-jukebox-mcp accounts` | List Google accounts and brand channels |
-| `uvx youtube-music-jukebox-mcp switch` | Use another account or channel |
-| `uvx youtube-music-jukebox-mcp status` | Check that the login works |
-| `uvx youtube-music-jukebox-mcp logout` | Delete the login from this computer |
-| `uvx youtube-music-jukebox-mcp doctor` | Check everything and explain what is missing |
+| `uvx youtube-music-assistant-mcp login` | Log in from a browser, or renew an expired login |
+| `uvx youtube-music-assistant-mcp accounts` | List Google accounts and brand channels |
+| `uvx youtube-music-assistant-mcp switch` | Use another account or channel |
+| `uvx youtube-music-assistant-mcp status` | Check that the login works |
+| `uvx youtube-music-assistant-mcp logout` | Delete the login from this computer |
+| `uvx youtube-music-assistant-mcp doctor` | Check everything and explain what is missing |
 
 - **Several browser profiles:** `login --browser chrome --profile "Profile 1"`.
 - **macOS protects browser data.** Run the login in the Terminal app, not in a terminal inside
@@ -102,11 +104,11 @@ channel. A login or channel change applies right away, without restarting your A
 Fewer tools make assistants faster and more accurate, so switch off what you do not need:
 
 ```bash
-uvx youtube-music-jukebox-mcp --toolsets catalog,playback
+uvx youtube-music-assistant-mcp --toolsets catalog,playback
 ```
 
 ```bash
-uvx youtube-music-jukebox-mcp --read-only
+uvx youtube-music-assistant-mcp --read-only
 ```
 
 Tools that change or delete something are marked as such, so your AI app can ask you first.
@@ -118,17 +120,17 @@ All optional, set as environment variables:
 
 | Variable | Meaning |
 |---|---|
-| `YTM_JUKEBOX_TOOLSETS` | Same as `--toolsets` |
-| `YTM_JUKEBOX_READ_ONLY` | `1` is the same as `--read-only` |
-| `YTM_JUKEBOX_LANGUAGE` | Language of results, such as `de` (default `en`) |
-| `YTM_JUKEBOX_LOCATION` | Two-letter country, such as `IN` (default: where you are) |
-| `YTM_JUKEBOX_PLAYBACK_LOGIN` | `off` plays without your login, at lower quality |
-| `YTM_JUKEBOX_DATA_DIR` | Where the login is stored |
-| `YTM_JUKEBOX_USER_ID` | Always use the brand channel with this ID |
-| `YTM_JUKEBOX_HTTP_TOKEN` | Password for the HTTP mode below |
+| `YTM_ASSISTANT_TOOLSETS` | Same as `--toolsets` |
+| `YTM_ASSISTANT_READ_ONLY` | `1` is the same as `--read-only` |
+| `YTM_ASSISTANT_LANGUAGE` | Language of results, such as `de` (default `en`) |
+| `YTM_ASSISTANT_LOCATION` | Two-letter country, such as `IN` (default: where you are) |
+| `YTM_ASSISTANT_PLAYBACK_LOGIN` | `off` plays without your login, at lower quality |
+| `YTM_ASSISTANT_DATA_DIR` | Where the login is stored |
+| `YTM_ASSISTANT_USER_ID` | Always use the brand channel with this ID |
+| `YTM_ASSISTANT_HTTP_TOKEN` | Password for the HTTP mode below |
 
-**HTTP mode:** `uvx youtube-music-jukebox-mcp serve --transport http` serves `http://127.0.0.1:8765/mcp`.
-Any other `--host` requires `YTM_JUKEBOX_HTTP_TOKEN`, which clients send as a bearer token. Use
+**HTTP mode:** `uvx youtube-music-assistant-mcp serve --transport http` serves `http://127.0.0.1:8765/mcp`.
+Any other `--host` requires `YTM_ASSISTANT_HTTP_TOKEN`, which clients send as a bearer token. Use
 HTTPS in front of it: whoever has the token controls your library.
 
 ## Good to know
@@ -144,12 +146,12 @@ HTTPS in front of it: whoever has the token controls your library.
 - **Songs played here do not appear in your history** unless you ask the assistant to add them.
 - **Phones and speakers cannot be controlled.** YouTube Music has no interface for that.
 - **Windows** has everything except playback.
-- **Something broke?** Update first: `uvx --refresh youtube-music-jukebox-mcp doctor`.
+- **Something broke?** Update first: `uvx --refresh youtube-music-assistant-mcp doctor`.
 
 ## Development
 
 ```bash
-git clone https://github.com/sh1vvy/youtube-music-jukebox-mcp && cd youtube-music-jukebox-mcp
+git clone https://github.com/sh1vvy/youtube-music-assistant-mcp && cd youtube-music-assistant-mcp
 ```
 
 ```bash

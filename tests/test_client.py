@@ -4,11 +4,11 @@ import pytest
 import requests
 from ytmusicapi.exceptions import YTMusicServerError
 
-from youtube_music_jukebox import ids
-from youtube_music_jukebox.client import YtMusicClient
-from youtube_music_jukebox.config import Selection
-from youtube_music_jukebox.errors import AuthExpiredError, AuthRequiredError, JukeboxError
-from youtube_music_jukebox.shaping import music_url, page, prune
+from youtube_music_assistant import ids
+from youtube_music_assistant.client import YtMusicClient
+from youtube_music_assistant.config import Selection
+from youtube_music_assistant.errors import AuthExpiredError, AuthRequiredError, MusicAssistantError
+from youtube_music_assistant.shaping import music_url, page, prune
 
 V1, V2, V3 = "aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"
 
@@ -112,16 +112,16 @@ def test_links(link, expected):
     "link", ["https://evil.example/watch?v=" + V1, "https://youtube.com/", "file:///etc/passwd"]
 )
 def test_foreign_links_are_refused(link):
-    with pytest.raises(JukeboxError):
+    with pytest.raises(MusicAssistantError):
         ids.parse_link(link)
 
 
 def test_ids_are_validated():
     assert ids.playlist_id("VLPL1") == "PL1"
     for bad in ("", "short", "a b", "../../x"):
-        with pytest.raises(JukeboxError):
+        with pytest.raises(MusicAssistantError):
             ids.video_id(bad)
-    with pytest.raises(JukeboxError):
+    with pytest.raises(MusicAssistantError):
         ids.album_id("PL1")
 
 
@@ -147,12 +147,12 @@ def test_transient_errors_are_retried_for_reads_only(make):
     client = make(get_explore=[busy, {}], rate_song=busy)
     client._injected.replies["get_explore"] = lambda: {"trending": []}
     client.explore()
-    with pytest.raises(JukeboxError):
+    with pytest.raises(MusicAssistantError):
         client.rate_song(V1, "like")
     assert len(client._injected.named("rate_song")) == 1
 
     flaky = make(get_history=[requests.ConnectionError(), requests.ConnectionError()])
-    with pytest.raises(JukeboxError, match="internet"):
+    with pytest.raises(MusicAssistantError, match="internet"):
         flaky.history()
     assert len(flaky._injected.named("get_history")) == 2
 
@@ -161,9 +161,9 @@ def test_transient_errors_are_retried_for_reads_only(make):
     ("error", "kind", "message"),
     [
         (YTMusicServerError("Server returned HTTP 401: no"), AuthExpiredError, "login"),
-        (YTMusicServerError("Server returned HTTP 429: no"), JukeboxError, "rate limiting"),
-        (YTMusicServerError("Server returned HTTP 404: no"), JukeboxError, "ID"),
-        (KeyError("contents"), JukeboxError, "may not exist"),
+        (YTMusicServerError("Server returned HTTP 429: no"), MusicAssistantError, "rate limiting"),
+        (YTMusicServerError("Server returned HTTP 404: no"), MusicAssistantError, "ID"),
+        (KeyError("contents"), MusicAssistantError, "may not exist"),
     ],
 )
 def test_errors_are_explained(make, error, kind, message):
@@ -199,9 +199,9 @@ def test_save_song(make):
         get_watch_playlist={"tracks": [song]},
         edit_song_library_status={"feedbackResponses": [{"isProcessed": False}]},
     )
-    with pytest.raises(JukeboxError, match="did not apply"):
+    with pytest.raises(MusicAssistantError, match="did not apply"):
         client.save_song(V1)
-    with pytest.raises(JukeboxError, match="Music videos"):
+    with pytest.raises(MusicAssistantError, match="Music videos"):
         make(get_watch_playlist={"tracks": [track(V1)]}, search=[]).save_song(V1)
 
 
@@ -210,9 +210,9 @@ def test_brand_channel_limits(make, monkeypatch, tmp_path):
     monkeypatch.setattr(YtMusicClient, "selection", lambda self: Selection("0", "111"))
     song = tmp_path / "a.mp3"
     song.write_bytes(b"x")
-    with pytest.raises(JukeboxError, match="personal"):
+    with pytest.raises(MusicAssistantError, match="personal"):
         client.upload_song(str(song))
-    with pytest.raises(JukeboxError, match="brand"):
+    with pytest.raises(MusicAssistantError, match="brand"):
         client.remove_from_history([V1])
     assert client._injected.calls == []
 
@@ -220,7 +220,7 @@ def test_brand_channel_limits(make, monkeypatch, tmp_path):
 def test_upload_checks_the_file_first(make, tmp_path):
     (tmp_path / "secrets.txt").write_text("x")
     for name in ("secrets.txt", "missing.mp3"):
-        with pytest.raises(JukeboxError):
+        with pytest.raises(MusicAssistantError):
             make().upload_song(str(tmp_path / name))
 
 
@@ -251,9 +251,9 @@ def test_remove_by_song_or_entry(make):
     assert len(client.remove_from_playlist("PL1", video_ids=[V1])["removed"]) == 2
     client.remove_from_playlist("PL1", set_video_ids=["e3"])
     assert client._injected.named("remove_playlist_items")[1][0] == ("PL1", [tracks[2]])
-    with pytest.raises(JukeboxError, match="None of these"):
+    with pytest.raises(MusicAssistantError, match="None of these"):
         client.remove_from_playlist("PL1", video_ids=[V3])
-    with pytest.raises(JukeboxError, match="another channel"):
+    with pytest.raises(MusicAssistantError, match="another channel"):
         make(get_playlist={"tracks": [track(V1)]}).remove_from_playlist("PL1", video_ids=[V1])
 
 
@@ -273,22 +273,22 @@ def test_delete_needs_confirmation_and_ownership(make):
     assert client.delete_playlist("PL1")["deleted"] is False
     assert client._injected.named("delete_playlist") == []
     assert client.delete_playlist("PL1", confirm=True)["deleted"] is True
-    with pytest.raises(JukeboxError, match="belongs to"):
+    with pytest.raises(MusicAssistantError, match="belongs to"):
         make(get_playlist={"title": "X", "owned": False}).delete_playlist("PL1", confirm=True)
 
 
 @pytest.mark.parametrize("playlist", ["LM", "RDAMVM1", "OLAK5uy_1", "SE"])
 def test_automatic_playlists_cannot_be_edited(make, playlist):
     client = make()
-    with pytest.raises(JukeboxError):
+    with pytest.raises(MusicAssistantError):
         client.add_to_playlist(playlist, [V1])
     assert client._injected.calls == []
 
 
 def test_failure_status_is_an_error(make):
-    with pytest.raises(JukeboxError, match="refused"):
+    with pytest.raises(MusicAssistantError, match="refused"):
         make(edit_playlist="STATUS_FAILED").edit_playlist("PL1", title="New")
-    with pytest.raises(JukeboxError, match="Nothing to change"):
+    with pytest.raises(MusicAssistantError, match="Nothing to change"):
         make().edit_playlist("PL1")
 
 

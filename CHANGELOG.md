@@ -16,7 +16,7 @@ First public release.
 
 ### Changed
 - The project was called `ytmusic-muse` before. `ytmusic-muse-auth` is now
-  `youtube-music-jukebox-mcp login`.
+  `youtube-music-assistant-mcp login`.
 - Charts default to global, and the country is no longer fixed to India.
 - The player reports its real state, skips unavailable tracks and quits when idle.
 

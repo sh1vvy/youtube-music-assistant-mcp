@@ -6,13 +6,13 @@ import time
 
 import pytest
 
-from youtube_music_jukebox.errors import PlayerError
-from youtube_music_jukebox.streams import StreamResolver
+from youtube_music_assistant.errors import PlayerError
+from youtube_music_assistant.streams import StreamResolver
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="playback needs Unix sockets")
 if sys.platform != "win32":
-    from youtube_music_jukebox import player as module
-    from youtube_music_jukebox.player import Player, player_command
+    from youtube_music_assistant import player as module
+    from youtube_music_assistant.player import Player, player_command
 
 
 class FakeMpv:
@@ -236,5 +236,5 @@ def test_stream_fallbacks(logged_in, monkeypatch):
     assert "/3" in resolver.resolve("a") and seen == [True, False, False]
     resolver.resolve("a")
     assert len(seen) == 3  # cached
-    monkeypatch.setenv("YTM_JUKEBOX_PLAYBACK_LOGIN", "off")
+    monkeypatch.setenv("YTM_ASSISTANT_PLAYBACK_LOGIN", "off")
     assert all(not use_login for use_login, _ in resolver._strategies())

@@ -33,14 +33,14 @@ class Settings:
 
     @classmethod
     def from_environment(cls) -> Settings:
-        value = os.environ.get("YTM_JUKEBOX_DATA_DIR")
+        value = os.environ.get("YTM_ASSISTANT_DATA_DIR")
         return cls(
             data_dir=Path(value).expanduser().absolute()
             if value
-            else Path(user_data_path("youtube-music-jukebox-mcp", appauthor=False)),
-            language=os.environ.get("YTM_JUKEBOX_LANGUAGE") or "en",
-            location=(os.environ.get("YTM_JUKEBOX_LOCATION") or "").upper(),
-            user_id=(os.environ.get("YTM_JUKEBOX_USER_ID") or "").strip() or None,
+            else Path(user_data_path("youtube-music-assistant-mcp", appauthor=False)),
+            language=os.environ.get("YTM_ASSISTANT_LANGUAGE") or "en",
+            location=(os.environ.get("YTM_ASSISTANT_LOCATION") or "").upper(),
+            user_id=(os.environ.get("YTM_ASSISTANT_USER_ID") or "").strip() or None,
         )
 
     @property

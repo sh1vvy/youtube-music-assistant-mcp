@@ -13,8 +13,8 @@ from dataclasses import asdict, dataclass
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from youtube_music_jukebox.config import Selection
-from youtube_music_jukebox.errors import AuthExpiredError, JukeboxError
+from youtube_music_assistant.config import Selection
+from youtube_music_assistant.errors import AuthExpiredError, MusicAssistantError
 
 SWITCHER_URL = "https://music.youtube.com/getAccountSwitcherEndpoint"
 
@@ -140,13 +140,13 @@ def find_channel(channels: list[Channel], wanted: str) -> Channel:
         ]
     options = "; ".join(f"{i}. {c.label()}" for i, c in enumerate(channels, 1))
     if not matches:
-        raise JukeboxError(f"No channel matches '{wanted}'. Available: {options}")
+        raise MusicAssistantError(f"No channel matches '{wanted}'. Available: {options}")
     if len(matches) > 1:
-        raise JukeboxError(
+        raise MusicAssistantError(
             f"Several channels are called '{wanted}'. Use the number instead: {options}"
         )
     if matches[0].disabled:
-        raise JukeboxError(f"{matches[0].name} is not available for YouTube Music.")
+        raise MusicAssistantError(f"{matches[0].name} is not available for YouTube Music.")
     return matches[0]
 
 

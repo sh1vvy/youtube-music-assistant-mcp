@@ -7,10 +7,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from youtube_music_jukebox import auth, cli
-from youtube_music_jukebox.config import write_private_json
-from youtube_music_jukebox.errors import JukeboxError
-from youtube_music_jukebox.shaping import redact_error
+from youtube_music_assistant import auth, cli
+from youtube_music_assistant.config import write_private_json
+from youtube_music_assistant.errors import MusicAssistantError
+from youtube_music_assistant.shaping import redact_error
 
 COOKIE = "SID=a; __Secure-3PAPISID=b; PREF=c=d"
 
@@ -38,7 +38,7 @@ def test_headers_in_every_format(text):
 
 @pytest.mark.parametrize("text", ["", "{", "curl 'x", "hello", "cookie: PREF=1"])
 def test_unusable_headers_are_explained(text):
-    with pytest.raises(JukeboxError):
+    with pytest.raises(MusicAssistantError):
         auth.headers_from_text(text)
 
 
@@ -61,13 +61,13 @@ def test_browser_cookies_are_filtered():
 
 def test_signed_out_browser(monkeypatch):
     monkeypatch.setattr("sys.platform", "darwin")
-    with pytest.raises(JukeboxError, match="sign in"):
+    with pytest.raises(MusicAssistantError, match="sign in"):
         auth.headers_from_jar([cookie("PREF")], "chrome")
 
 
 def test_windows_encryption_is_explained(monkeypatch):
     monkeypatch.setattr("sys.platform", "win32")
-    with pytest.raises(JukeboxError, match="Firefox"):
+    with pytest.raises(MusicAssistantError, match="Firefox"):
         auth.headers_from_jar([], "chrome")
 
 
@@ -86,7 +86,7 @@ def test_browser_errors(monkeypatch, tmp_path, error, message):
         raise error
 
     monkeypatch.setattr("yt_dlp.cookies.extract_cookies_from_browser", fail)
-    with pytest.raises(JukeboxError, match=message) as caught:
+    with pytest.raises(MusicAssistantError, match=message) as caught:
         auth.headers_from_browser("safari")
     assert "secret" not in str(caught.value)
 
@@ -131,7 +131,7 @@ def test_blocked_browser_data_is_not_called_missing(monkeypatch, tmp_path):
     monkeypatch.setattr("sys.platform", "darwin")
     # Edge was removed but left a folder behind, Brave was never installed.
     assert auth.installed_browsers() == ["chrome", "firefox"]
-    with pytest.raises(JukeboxError, match="Terminal app"):
+    with pytest.raises(MusicAssistantError, match="Terminal app"):
         auth.headers_from_browser("chrome")
 
 
@@ -151,5 +151,5 @@ def test_blocked_folder_detection(tmp_path):
 @pytest.mark.parametrize("system", ["linux", "win32"])
 def test_browser_of_another_system(monkeypatch, system):
     monkeypatch.setattr("sys.platform", system)
-    with pytest.raises(JukeboxError, match="not available"):
+    with pytest.raises(MusicAssistantError, match="not available"):
         auth.headers_from_browser("safari")

@@ -12,9 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from youtube_music_jukebox.errors import JukeboxError
-from youtube_music_jukebox.launch import launch_command
-from youtube_music_jukebox.streams import which
+from youtube_music_assistant.errors import MusicAssistantError
+from youtube_music_assistant.launch import launch_command
+from youtube_music_assistant.streams import which
 
 NAME = "ytmusic"
 
@@ -26,10 +26,12 @@ def server_entry() -> dict[str, Any]:
     env = {
         key: value
         for key, value in os.environ.items()
-        if key.startswith("YTM_JUKEBOX_") and key != "YTM_JUKEBOX_HTTP_TOKEN" and value
+        if key.startswith("YTM_ASSISTANT_") and key != "YTM_ASSISTANT_HTTP_TOKEN" and value
     }
-    if "YTM_JUKEBOX_DATA_DIR" in env:
-        env["YTM_JUKEBOX_DATA_DIR"] = str(Path(env["YTM_JUKEBOX_DATA_DIR"]).expanduser().absolute())
+    if "YTM_ASSISTANT_DATA_DIR" in env:
+        env["YTM_ASSISTANT_DATA_DIR"] = str(
+            Path(env["YTM_ASSISTANT_DATA_DIR"]).expanduser().absolute()
+        )
     if env:
         entry["env"] = env
     return entry
@@ -86,7 +88,7 @@ CLIENTS = {
 def install(key: str) -> str:
     client = CLIENTS.get(key)
     if not client:
-        raise JukeboxError(f"Unknown client '{key}'. Choose from: {', '.join(CLIENTS)}.")
+        raise MusicAssistantError(f"Unknown client '{key}'. Choose from: {', '.join(CLIENTS)}.")
     if client.binary:
         return _install_with_cli(client)
     assert client.config
@@ -98,7 +100,7 @@ def install(key: str) -> str:
 def _install_with_cli(client: Client) -> str:
     binary = which(client.binary or "")
     if not binary:
-        raise JukeboxError(f"{client.title} is not installed.")
+        raise MusicAssistantError(f"{client.title} is not installed.")
     entry = server_entry()
     env = [f"{key}={value}" for key, value in entry.get("env", {}).items()]
     command = [entry["command"], *entry["args"]]
@@ -115,7 +117,7 @@ def _install_with_cli(client: Client) -> str:
         [*add, "--", *command], capture_output=True, text=True, timeout=60, check=False
     )
     if result.returncode:
-        raise JukeboxError(
+        raise MusicAssistantError(
             f"{client.title} did not accept the server: {(result.stderr or result.stdout).strip()}"
         )
     return f"Added to {client.title}. New sessions will have it."
@@ -129,12 +131,12 @@ def _edit_json(path: Path, root: str, entry: dict[str, Any]) -> None:
         try:
             data = json.loads(text) if text.strip() else {}
         except ValueError as exc:
-            raise JukeboxError(
+            raise MusicAssistantError(
                 f"{path} has comments or a syntax error, so it was left alone. "
-                "Add the output of 'youtube-music-jukebox-mcp install --print' yourself."
+                "Add the output of 'youtube-music-assistant-mcp install --print' yourself."
             ) from exc
         if not isinstance(data, dict) or not isinstance(data.get(root, {}), dict):
-            raise JukeboxError(f"{path} has an unexpected structure, so it was left alone.")
+            raise MusicAssistantError(f"{path} has an unexpected structure, so it was left alone.")
         if data.get(root, {}).get(NAME) == entry:
             return
         shutil.copy2(path, path.with_name(path.name + ".bak"))

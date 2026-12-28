@@ -7,11 +7,11 @@ import sys
 
 import pytest
 
-from youtube_music_jukebox import cli, clients
-from youtube_music_jukebox.client import YtMusicClient
-from youtube_music_jukebox.errors import JukeboxError
-from youtube_music_jukebox.http import build_app
-from youtube_music_jukebox.server import TOOLSETS, create_server
+from youtube_music_assistant import cli, clients
+from youtube_music_assistant.client import YtMusicClient
+from youtube_music_assistant.errors import MusicAssistantError
+from youtube_music_assistant.http import build_app
+from youtube_music_assistant.server import TOOLSETS, create_server
 
 
 def tools(**options):
@@ -66,7 +66,7 @@ def test_stdio_session():
     """Talk to the real process the way an MCP client does."""
     info = {"name": "test", "version": "1"}
     process = subprocess.Popen(
-        [sys.executable, "-m", "youtube_music_jukebox", "--toolsets", "account,library"],
+        [sys.executable, "-m", "youtube_music_assistant", "--toolsets", "account,library"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
@@ -81,7 +81,7 @@ def test_stdio_session():
         hello = ask(
             rpc(1, "initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo=info)
         )
-        assert hello["serverInfo"]["name"] == "youtube-music-jukebox-mcp"
+        assert hello["serverInfo"]["name"] == "youtube-music-assistant-mcp"
         process.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
         assert ask(rpc(2, "tools/list"))["tools"]
         status = ask(rpc(3, "tools/call", name="ytm_auth_status", arguments={}))
@@ -97,7 +97,7 @@ def test_http_is_protected():
     from starlette.testclient import TestClient
 
     server = create_server(YtMusicClient(), toolsets=["account"])
-    with pytest.raises(JukeboxError, match="YTM_JUKEBOX_HTTP_TOKEN"):
+    with pytest.raises(MusicAssistantError, match="YTM_ASSISTANT_HTTP_TOKEN"):
         build_app(server, "0.0.0.0", None)
     with TestClient(build_app(server, "0.0.0.0", "secret")) as http:
         assert http.post("/mcp").status_code == 401
@@ -118,7 +118,7 @@ def test_install_keeps_other_servers(tmp_path):
     data = json.loads(config.read_text(encoding="utf-8"))
     assert set(data["mcpServers"]) == {"other", "ytmusic"} and data["theme"] == "dünkel"
     entry = data["mcpServers"]["ytmusic"]
-    assert entry["env"]["YTM_JUKEBOX_DATA_DIR"] == str(tmp_path / "data")
+    assert entry["env"]["YTM_ASSISTANT_DATA_DIR"] == str(tmp_path / "data")
     assert "other" in config.with_name("mcp.json.bak").read_text()
 
 
@@ -126,7 +126,7 @@ def test_install_does_not_touch_files_it_cannot_parse():
     config = clients.CLIENTS["vscode"].config()
     config.parent.mkdir(parents=True)
     config.write_text('{"servers": {} // comment\n}')
-    with pytest.raises(JukeboxError, match="left alone"):
+    with pytest.raises(MusicAssistantError, match="left alone"):
         clients.install("vscode")
     assert "// comment" in config.read_text()
 
@@ -138,7 +138,7 @@ def test_new_config_file_and_vscode_format():
 
 
 def test_token_is_not_copied_into_configs(monkeypatch):
-    monkeypatch.setenv("YTM_JUKEBOX_HTTP_TOKEN", "secret")
+    monkeypatch.setenv("YTM_ASSISTANT_HTTP_TOKEN", "secret")
     assert "secret" not in json.dumps(clients.server_entry())
 
 

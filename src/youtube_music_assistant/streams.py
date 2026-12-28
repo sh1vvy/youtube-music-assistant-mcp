@@ -16,8 +16,8 @@ from urllib.parse import parse_qs, urlparse
 
 import requests
 
-from youtube_music_jukebox.config import Settings
-from youtube_music_jukebox.errors import PlayerError
+from youtube_music_assistant.config import Settings
+from youtube_music_assistant.errors import PlayerError
 
 EXTRA_PATHS = ("/opt/homebrew/bin", "/usr/local/bin", str(Path.home() / ".local/bin"))
 RESOLVE_TIMEOUT = 60
@@ -99,7 +99,7 @@ class StreamResolver:
         hands out, and only some clients get a working one, at a lower quality.
         """
         anonymous = [(False, None), (False, ["web_music", "tv_simply"])]
-        login_allowed = os.environ.get("YTM_JUKEBOX_PLAYBACK_LOGIN", "").lower() not in {
+        login_allowed = os.environ.get("YTM_ASSISTANT_PLAYBACK_LOGIN", "").lower() not in {
             "0", "false", "no", "off",
         }  # fmt: skip
         if login_allowed and self.settings.auth_file.is_file():

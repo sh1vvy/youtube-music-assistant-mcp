@@ -1,23 +1,23 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.sh1vvy/youtube-music-jukebox-mcp",
-  "title": "YouTube Music Jukebox",
+  "name": "io.github.sh1vvy/youtube-music-assistant-mcp",
+  "title": "YouTube Music Assistant",
   "description": "YouTube Music: search, library, playlists, brand channels and local playback.",
   "version": "0.2.0",
   "repository": {
-    "url": "https://github.com/sh1vvy/youtube-music-jukebox-mcp",
+    "url": "https://github.com/sh1vvy/youtube-music-assistant-mcp",
     "source": "github"
   },
   "packages": [
     {
       "registryType": "pypi",
-      "identifier": "youtube-music-jukebox-mcp",
+      "identifier": "youtube-music-assistant-mcp",
       "version": "0.2.0",
       "runtimeHint": "uvx",
       "transport": { "type": "stdio" },
       "environmentVariables": [
-        { "name": "YTM_JUKEBOX_TOOLSETS", "description": "Comma-separated tool groups to offer" },
-        { "name": "YTM_JUKEBOX_READ_ONLY", "description": "Set to 1 to offer only tools that change nothing" }
+        { "name": "YTM_ASSISTANT_TOOLSETS", "description": "Comma-separated tool groups to offer" },
+        { "name": "YTM_ASSISTANT_READ_ONLY", "description": "Set to 1 to offer only tools that change nothing" }
       ]
     }
   ]

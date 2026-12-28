@@ -8,9 +8,9 @@ import shlex
 import sys
 from importlib import metadata
 
-from youtube_music_jukebox.streams import which
+from youtube_music_assistant.streams import which
 
-PACKAGE = "youtube-music-jukebox-mcp"
+PACKAGE = "youtube-music-assistant-mcp"
 
 
 def launch_command() -> list[str]:
@@ -24,7 +24,7 @@ def launch_command() -> list[str]:
         if "vcs_info" in source:
             return [uvx, "--from", f"git+{source['url']}", PACKAGE]
         return [uvx, PACKAGE]
-    return [sys.executable, "-m", "youtube_music_jukebox"]
+    return [sys.executable, "-m", "youtube_music_assistant"]
 
 
 def command_text(*arguments: str) -> str:

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from youtube_music_jukebox.config import Settings
+from youtube_music_assistant.config import Settings
 
 COOKIE = "SID=s3cr3t; __Secure-3PSID=s3cr3t; __Secure-3PAPISID=s3cr3t"
 
@@ -16,9 +16,9 @@ def isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     import os
 
     for name in list(os.environ):
-        if name.startswith("YTM_JUKEBOX_"):
+        if name.startswith("YTM_ASSISTANT_"):
             monkeypatch.delenv(name)
-    monkeypatch.setenv("YTM_JUKEBOX_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("YTM_ASSISTANT_DATA_DIR", str(tmp_path / "data"))
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setattr(Path, "home", lambda: home)

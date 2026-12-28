@@ -1,4 +1,4 @@
-"""Command line: `youtube-music-jukebox-mcp` alone runs the MCP server, subcommands set it up."""
+"""Command line: `youtube-music-assistant-mcp` alone runs the MCP server, subcommands set it up."""
 
 from __future__ import annotations
 
@@ -10,13 +10,13 @@ import sys
 from collections.abc import Sequence
 from importlib import metadata
 
-from youtube_music_jukebox import __version__, auth
-from youtube_music_jukebox.accounts import Channel, fetch_channels, find_channel, find_previous
-from youtube_music_jukebox.client import YtMusicClient, client_for_headers
-from youtube_music_jukebox.clients import CLIENTS, NAME, install, server_entry
-from youtube_music_jukebox.config import Settings, write_private_json
-from youtube_music_jukebox.errors import JukeboxError
-from youtube_music_jukebox.launch import command_text
+from youtube_music_assistant import __version__, auth
+from youtube_music_assistant.accounts import Channel, fetch_channels, find_channel, find_previous
+from youtube_music_assistant.client import YtMusicClient, client_for_headers
+from youtube_music_assistant.clients import CLIENTS, NAME, install, server_entry
+from youtube_music_assistant.config import Settings, write_private_json
+from youtube_music_assistant.errors import MusicAssistantError
+from youtube_music_assistant.launch import command_text
 
 HEADERS_HELP = """\
 Without a readable browser, copy the request headers yourself:
@@ -31,7 +31,7 @@ Without a readable browser, copy the request headers yourself:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="youtube-music-jukebox-mcp",
+        prog="youtube-music-assistant-mcp",
         description="YouTube Music MCP server. Without a command it serves MCP over stdio.",
     )
     parser.add_argument("--version", action="version", version=__version__)
@@ -57,7 +57,7 @@ def build_parser() -> argparse.ArgumentParser:
     login = commands.add_parser(
         "login",
         help="log in with a browser that is signed in to YouTube Music",
-        epilog=HEADERS_HELP.format(command="youtube-music-jukebox-mcp login --stdin"),
+        epilog=HEADERS_HELP.format(command="youtube-music-assistant-mcp login --stdin"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     source = login.add_mutually_exclusive_group()
@@ -91,7 +91,7 @@ def _ask(question: str) -> str:
     try:
         return input(question).strip()
     except EOFError:
-        raise JukeboxError("Cancelled.") from None
+        raise MusicAssistantError("Cancelled.") from None
 
 
 def _choose(title: str, options: Sequence[str], default: int = 1) -> int:
@@ -110,7 +110,7 @@ def _pick_channel(channels: list[Channel], wanted: str | None, previous: Channel
         return find_channel(channels, wanted)
     usable = [channel for channel in channels if not channel.disabled]
     if not usable:
-        raise JukeboxError("None of the accounts can use YouTube Music.")
+        raise MusicAssistantError("None of the accounts can use YouTube Music.")
     if len(usable) == 1:
         return usable[0]
     fallback = previous or usable[0]
@@ -129,7 +129,7 @@ def _browser_headers(browser: str | None, profile: str | None) -> dict[str, str]
     if not browser:
         found = auth.installed_browsers()
         if not _interactive() or not found:
-            raise JukeboxError(
+            raise MusicAssistantError(
                 "Say where to log in from, for example: "
                 f"{command_text('login', '--browser', 'chrome')}\n\n"
                 + HEADERS_HELP.format(command=command_text("login", "--stdin"))
@@ -144,7 +144,7 @@ def _browser_headers(browser: str | None, profile: str | None) -> dict[str, str]
 
 def login(args: argparse.Namespace, settings: Settings) -> None:
     if args.profile and (args.stdin or args.headers_file):
-        raise JukeboxError("--profile only applies to logging in from a browser.")
+        raise MusicAssistantError("--profile only applies to logging in from a browser.")
     if args.stdin:
         headers = auth.headers_from_text(sys.stdin.read())
     elif args.headers_file:
@@ -152,7 +152,7 @@ def login(args: argparse.Namespace, settings: Settings) -> None:
             with open(os.path.expanduser(args.headers_file), encoding="utf-8") as file:
                 headers = auth.headers_from_text(file.read())
         except (OSError, UnicodeDecodeError) as exc:
-            raise JukeboxError("The headers file could not be read.") from exc
+            raise MusicAssistantError("The headers file could not be read.") from exc
     else:
         headers = _browser_headers(args.browser, args.profile)
 
@@ -170,7 +170,7 @@ def login(args: argparse.Namespace, settings: Settings) -> None:
             "It has no YouTube channel yet, so likes and playlists may not work until one exists."
         )
     if settings.user_id:
-        print("Note: YTM_JUKEBOX_USER_ID is set and overrides this choice.")
+        print("Note: YTM_ASSISTANT_USER_ID is set and overrides this choice.")
 
 
 def accounts(settings: Settings) -> None:
@@ -185,7 +185,7 @@ def switch(args: argparse.Namespace, settings: Settings) -> None:
     wanted = args.account
     if not wanted:
         if not _interactive():
-            raise JukeboxError("Say which channel to use. See: " + command_text("accounts"))
+            raise MusicAssistantError("Say which channel to use. See: " + command_text("accounts"))
         active, channels = client.selection(), client.channels()
         current = next((i for i, c in enumerate(channels, 1) if c.matches(active)), 1)
         labels = [channel.label() for channel in channels]
@@ -214,7 +214,7 @@ def status(args: argparse.Namespace, settings: Settings) -> int:
 def logout(args: argparse.Namespace, settings: Settings) -> None:
     if not args.yes:
         if not _interactive():
-            raise JukeboxError("Add --yes to delete the saved login.")
+            raise MusicAssistantError("Add --yes to delete the saved login.")
         if _ask("Delete the saved YouTube Music login from this computer? [y/N] ").lower() != "y":
             print("Nothing was deleted.")
             return
@@ -232,12 +232,12 @@ def add_clients(args: argparse.Namespace) -> int:
     if not keys:
         found = [key for key, client in CLIENTS.items() if client.installed()]
         if not found:
-            raise JukeboxError(
+            raise MusicAssistantError(
                 "No supported app was found. Add this to your app's MCP settings:\n"
                 + json.dumps({"mcpServers": {NAME: server_entry()}}, indent=2)
             )
         if not _interactive():
-            raise JukeboxError(f"Say which app to connect. Found: {', '.join(found)}.")
+            raise MusicAssistantError(f"Say which app to connect. Found: {', '.join(found)}.")
         for number, key in enumerate(found, 1):
             print(f"  {number}. {CLIENTS[key].title}")
         answer = _ask("Connect which apps? Numbers, or Enter for all, or 'none': ")
@@ -246,7 +246,7 @@ def add_clients(args: argparse.Namespace) -> int:
         if answer:
             numbers = answer.replace(",", " ").split()
             if not all(n.isdigit() and 1 <= int(n) <= len(found) for n in numbers):
-                raise JukeboxError("Those are not numbers from the list.")
+                raise MusicAssistantError("Those are not numbers from the list.")
             keys = [found[int(n) - 1] for n in dict.fromkeys(numbers)]
         else:
             keys = found
@@ -254,7 +254,7 @@ def add_clients(args: argparse.Namespace) -> int:
     for key in keys:
         try:
             print(install(key))
-        except (JukeboxError, OSError) as exc:
+        except (MusicAssistantError, OSError) as exc:
             failed = True
             print(f"{key}: {exc}", file=sys.stderr)
     return int(failed)
@@ -262,7 +262,7 @@ def add_clients(args: argparse.Namespace) -> int:
 
 def setup(settings: Settings) -> int:
     if not _interactive():
-        raise JukeboxError("setup asks questions, so run it in a terminal.")
+        raise MusicAssistantError("setup asks questions, so run it in a terminal.")
     parser = build_parser()
     works = settings.auth_file.exists() and YtMusicClient(settings).auth_status().get("validated")
     if works:
@@ -277,8 +277,8 @@ def setup(settings: Settings) -> int:
 
 
 def doctor(settings: Settings) -> int:
-    from youtube_music_jukebox.player import supported
-    from youtube_music_jukebox.streams import javascript_runtimes
+    from youtube_music_assistant.player import supported
+    from youtube_music_assistant.streams import javascript_runtimes
 
     problems = 0
 
@@ -293,7 +293,7 @@ def doctor(settings: Settings) -> int:
     try:
         client.search("test", limit=1)
         report(True, "YouTube Music", "reachable")
-    except JukeboxError as exc:
+    except MusicAssistantError as exc:
         report(False, "YouTube Music", str(exc))
     try:
         result = client.auth_status(validate=True)
@@ -305,7 +305,7 @@ def doctor(settings: Settings) -> int:
             report(False, "Login", result["message"], required=expired)
         if result.get("auth_file_private") is False:
             report(False, "Login file", f"other users can read it: chmod 600 {settings.auth_file}")
-    except JukeboxError as exc:
+    except MusicAssistantError as exc:
         report(False, "Login", str(exc))
     problem = supported()
     report(not problem, "Playback", problem or "mpv found", required=False)
@@ -317,21 +317,21 @@ def doctor(settings: Settings) -> int:
 
 
 def serve(args: argparse.Namespace) -> None:
-    from youtube_music_jukebox.server import create_server
+    from youtube_music_assistant.server import create_server
 
-    toolsets = args.toolsets or os.environ.get("YTM_JUKEBOX_TOOLSETS")
-    read_only = args.read_only or os.environ.get("YTM_JUKEBOX_READ_ONLY", "").lower() in {
+    toolsets = args.toolsets or os.environ.get("YTM_ASSISTANT_TOOLSETS")
+    read_only = args.read_only or os.environ.get("YTM_ASSISTANT_READ_ONLY", "").lower() in {
         "1", "true", "yes",
     }  # fmt: skip
     names = [name.strip() for name in toolsets.split(",") if name.strip()] if toolsets else None
     try:
         server = create_server(toolsets=names, read_only=read_only)
     except ValueError as exc:
-        raise JukeboxError(str(exc)) from None
+        raise MusicAssistantError(str(exc)) from None
     if getattr(args, "transport", "stdio") == "http":
-        from youtube_music_jukebox.http import serve_http
+        from youtube_music_assistant.http import serve_http
 
-        token = os.environ.get("YTM_JUKEBOX_HTTP_TOKEN") or None
+        token = os.environ.get("YTM_ASSISTANT_HTTP_TOKEN") or None
         print(f"Serving http://{args.host}:{args.port}/mcp", file=sys.stderr)
         serve_http(server, args.host, args.port, token)
         return
@@ -368,7 +368,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 code = add_clients(args)
             case "doctor":
                 code = doctor(settings)
-    except JukeboxError as exc:
+    except MusicAssistantError as exc:
         with contextlib.suppress(OSError):
             print(f"Error: {exc}", file=sys.stderr)
         code = 1

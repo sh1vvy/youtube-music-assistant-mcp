@@ -1,0 +1,65 @@
+# Runs when a version tag such as v0.2.0 is pushed.
+# Needs a trusted publisher on PyPI for this workflow and the environment "pypi".
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Check that all version numbers match the tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -qx "__version__ = \"$version\"" src/ytmusic_muse/__init__.py
+          test "$(jq -r .version server.json)" = "$version"
+          test "$(jq -r '.packages[0].version' server.json)" = "$version"
+          test "$(jq -r .version manifest.json)" = "$version"
+      - run: uv build
+      - run: npx --yes @anthropic-ai/mcpb pack . ytmusic-muse.mcpb
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bundle
+          path: ytmusic-muse.mcpb
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  github:
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: bundle
+      - run: gh release create "$GITHUB_REF_NAME" ytmusic-muse.mcpb --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

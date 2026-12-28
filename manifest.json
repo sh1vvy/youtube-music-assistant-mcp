@@ -1,0 +1,25 @@
+{
+  "manifest_version": "0.4",
+  "name": "ytmusic-muse",
+  "display_name": "YouTube Music",
+  "version": "0.2.0",
+  "description": "Search YouTube Music, manage your library and playlists, and play music on your computer.",
+  "long_description": "To use your own library, log in once in a terminal: `uvx ytmusic-muse login`. Playback needs mpv (macOS and Linux). Unofficial, not made or endorsed by Google.",
+  "author": { "name": "Shivashish Bhunia", "url": "https://github.com/sh1vvy" },
+  "repository": { "type": "git", "url": "https://github.com/sh1vvy/ytmusic-muse" },
+  "server": {
+    "type": "uv",
+    "entry_point": "src/ytmusic_muse/__main__.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--directory", "${__dirname}", "ytmusic-muse"]
+    }
+  },
+  "tools_generated": true,
+  "compatibility": {
+    "platforms": ["darwin", "linux", "win32"],
+    "runtimes": { "python": ">=3.11" }
+  },
+  "keywords": ["youtube-music", "music", "playlist"],
+  "license": "MIT"
+}

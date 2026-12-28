@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+*.mcpb
+.DS_Store
+
+# Login data and private notes: never commit
+data/
+notes/
+browser.json
+account.json
+user-id.txt
+oauth.json
+*cookies*.txt
+*.headers
+headers*.txt
+.env

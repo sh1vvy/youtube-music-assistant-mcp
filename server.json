@@ -1,0 +1,24 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.sh1vvy/ytmusic-muse",
+  "title": "YouTube Music",
+  "description": "YouTube Music: search, library, playlists, brand channels and local playback.",
+  "version": "0.2.0",
+  "repository": {
+    "url": "https://github.com/sh1vvy/ytmusic-muse",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "ytmusic-muse",
+      "version": "0.2.0",
+      "runtimeHint": "uvx",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        { "name": "YTMUSIC_MUSE_TOOLSETS", "description": "Comma-separated tool groups to offer" },
+        { "name": "YTMUSIC_MUSE_READ_ONLY", "description": "Set to 1 to offer only tools that change nothing" }
+      ]
+    }
+  ]
+}

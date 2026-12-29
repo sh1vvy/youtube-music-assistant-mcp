@@ -12,6 +12,7 @@ import itertools
 import json
 import re
 import shlex
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -233,6 +234,8 @@ def delete_login(settings: Settings) -> bool:
     removed = False
     for path in (
         settings.auth_file,
+        settings.session_file,
+        settings.data_dir / "session.lock",
         settings.selection_file,
         settings.user_id_file,
         settings.data_dir / "yt-dlp-cookies.txt",
@@ -240,4 +243,6 @@ def delete_login(settings: Settings) -> bool:
         with contextlib.suppress(FileNotFoundError):
             path.unlink()
             removed = True
+    for profile in settings.data_dir.glob("sign-in-*"):  # left over from an interrupted login
+        shutil.rmtree(profile, ignore_errors=True)
     return removed

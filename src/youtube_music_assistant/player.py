@@ -27,6 +27,7 @@ from typing import Any
 from youtube_music_assistant import __version__
 from youtube_music_assistant.config import Settings, ensure_private_directory
 from youtube_music_assistant.errors import PlayerError
+from youtube_music_assistant.session import keep_alive
 from youtube_music_assistant.streams import StreamResolver, which
 
 IDLE_EXIT_SECONDS = 30 * 60
@@ -568,6 +569,7 @@ class Player:
 
 class PlayerDaemon:
     def __init__(self, settings: Settings) -> None:
+        self.settings = settings
         self.directory = runtime_dir(settings)
         self.player = Player(settings)
 
@@ -595,6 +597,7 @@ class PlayerDaemon:
                 path.chmod(0o600)
                 server.listen(8)
                 server.settimeout(30)
+                keep_alive(self.settings)
                 while True:
                     try:
                         connection, _ = server.accept()

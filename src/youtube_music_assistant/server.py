@@ -275,7 +275,8 @@ def create_server(
     @tool("account", "Login status", READ)
     def ytm_auth_status(validate: bool = True) -> dict[str, Any]:
         """Check whether a working login exists, which channel is active, and what the user has
-        to do if not. Never shows cookies."""
+        to do if not. If the check fails, `check` holds YouTube's actual answer and `session`
+        says where the login came from and how its last renewal went. Never shows cookies."""
         return yt.auth_status(validate=validate)
 
     @tool("account", "Active account", READ)

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+### Fixed
+- The login no longer ends within hours. Logging in now opens a separate sign-in window, and
+  the server renews that session itself. **Log in once more after updating** to get this.
+- Search and public music keep working when the login has ended.
+
+### Added
+- `login --window`, and `login --stdin --private-window` for copied headers.
+- `ytm_auth_status`, `status` and `doctor` report YouTube's actual answer, where the login came
+  from and how its last renewal went.
+
 ## 0.2.0
 
 First public release.

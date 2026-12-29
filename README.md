@@ -10,8 +10,8 @@ your computer.
   [mpv](https://mpv.io), with a real queue. No browser tab needed. (macOS and Linux)
 - **Knows your channels.** Every Google account and brand channel in your login is listed, and
   you can switch between them by asking.
-- **Simple login.** It reads the login from a browser you already use. No API key, no Google
-  Cloud project, no copying of headers.
+- **Simple login.** You sign in once in a normal browser window, and the server keeps that login
+  alive. No API key, no Google Cloud project, no copying of headers.
 - **Works with any local MCP client**, such as Claude, Codex, Cursor, VS Code, Windsurf and
   Gemini CLI.
 
@@ -70,19 +70,30 @@ local server like this one.
 
 | Command | What it does |
 |---|---|
-| `uvx youtube-music-assistant-mcp login` | Log in from a browser, or renew an expired login |
+| `uvx youtube-music-assistant-mcp login` | Log in, or replace a login that has ended |
 | `uvx youtube-music-assistant-mcp accounts` | List Google accounts and brand channels |
 | `uvx youtube-music-assistant-mcp switch` | Use another account or channel |
 | `uvx youtube-music-assistant-mcp status` | Check that the login works |
 | `uvx youtube-music-assistant-mcp logout` | Delete the login from this computer |
 | `uvx youtube-music-assistant-mcp doctor` | Check everything and explain what is missing |
 
+**Choose the separate sign-in window** when `login` asks. It opens Firefox with an empty
+profile, and you sign in as usual. The window is then closed and its profile deleted, so the
+server is the only one using that session and can renew it.
+
+Without Firefox it uses Chrome, Edge, Brave or Chromium. Google can tie a session to those
+browsers, and then nobody else can renew it. `login` warns you if that happens.
+
+The other ways copy a session your browser keeps using. YouTube replaces the keys of a session
+every few minutes, so such a copy ends within hours:
+
 - **Several browser profiles:** `login --browser chrome --profile "Profile 1"`.
 - **macOS protects browser data.** Run the login in the Terminal app, not in a terminal inside
   another app, and choose Allow if macOS asks. Safari, and sometimes other browsers, also need
   Full Disk Access for Terminal (System Settings > Privacy & Security).
 - **Chrome and Edge on Windows** do not let other programs read their cookies. Use Firefox.
-- **No readable browser:** `login --help` explains how to use copied request headers instead.
+- **No supported browser:** `login --help` explains how to use copied request headers instead.
+  Take them from a private window, close it, and add `--private-window` so they are renewed.
 
 Each channel has its own library. If a playlist seems to be missing, it is probably on another
 channel. A login or channel change applies right away, without restarting your AI app.
@@ -157,6 +168,14 @@ git clone https://github.com/sh1vvy/youtube-music-assistant-mcp && cd youtube-mu
 ```bash
 uv venv && uv pip install -e '.[dev]' && uv run pytest && uv run ruff check .
 ```
+
+**Checking that a login lasts** (needs a real account, so it is done by hand):
+
+1. `youtube-music-assistant-mcp login --window`, then `status`: it says `source: own session`.
+2. Leave an MCP client connected for 30 minutes. `status` now shows `last renewal: renewed`.
+3. Quit the client and stop the player, so that nothing is running, and start the client again.
+4. Run `status` again after a few hours and the next day. It still says `Logged in`. If not,
+   `YouTube's answer` and `last renewal` say why.
 
 Tests use fakes and never touch a real account. To release: raise `__version__`, update
 `server.json`, `manifest.json` and [CHANGELOG.md](CHANGELOG.md), then push a `v*` tag.

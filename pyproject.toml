@@ -33,6 +33,7 @@ dependencies = [
     "pydantic>=2.12,<3",
     "requests>=2.32,<3",
     "uvicorn>=0.30,<1",
+    "websockets>=15",
     "yt-dlp[default]>=2026.12.12",
     "ytmusicapi>=1.12.5,<2",
 ]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import stat
@@ -10,9 +11,11 @@ from collections.abc import Callable
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 import requests
 from ytmusicapi import YTMusic
+from ytmusicapi.constants import YTM_BASE_API
 from ytmusicapi.exceptions import YTMusicGatedError, YTMusicServerError, YTMusicUserError
 from ytmusicapi.helpers import get_authorization, sapisid_from_cookie
 from ytmusicapi.models.content.enums import LikeStatus, PlaylistSortOrder
@@ -27,6 +30,7 @@ from youtube_music_assistant.errors import (
     PlayerError,
 )
 from youtube_music_assistant.launch import command_text
+from youtube_music_assistant.session import BOUND_NOTE, SavedLogin
 from youtube_music_assistant.shaping import cap_sections, music_url, page, prune, redact_error
 
 SearchFilter = Literal[
@@ -63,8 +67,10 @@ class YtMusicClient:
         self._injected = api
         self._api: Any | None = None
         self._api_stamp: tuple[Any, ...] | None = None
+        self._anonymous: Any | None = None
         self._session_verified = False
         self._lock = threading.RLock()
+        self.login = SavedLogin(self.settings)
 
     # -- session --------------------------------------------------------------
     @property
@@ -124,14 +130,35 @@ class YtMusicClient:
         with self._lock:
             stamp = self._stamp()
             if self._api is None or stamp != self._api_stamp:
-                self._api = (
-                    self.build_api(self._headers(), self.selection())
-                    if self.authenticated
-                    else self._construct()
-                )
+                if self.authenticated:
+                    self._api = self.build_api(self._headers(), self.selection())
+                    self._keep_new_cookies(self._api)
+                else:
+                    self._api = self._construct()
                 self._api_stamp = stamp
                 self._session_verified = False
             return self._api
+
+    def _keep_new_cookies(self, api: Any) -> None:
+        """Save the cookies YouTube replaces in its answers, and use them from then on."""
+
+        def store(response: requests.Response, **_: Any) -> None:
+            host = urlsplit(response.request.url or "").hostname or ""
+            received = {c.name: c.value or "" for c in response.cookies}
+            if not received or not host.endswith(".youtube.com"):
+                return
+            sent = response.request.headers.get("cookie") or ""
+            with contextlib.suppress(OSError):  # a full disk must not break the request
+                cookie = self.login.merge(str(sent), received)
+                if cookie:
+                    api.base_headers["cookie"] = cookie
+                    with self._lock:
+                        if self._api is api:
+                            self._api_stamp = self._stamp()
+
+        session = getattr(api, "_session", None)
+        if isinstance(session, requests.Session):
+            session.hooks["response"].append(store)
 
     def _require_auth(self) -> None:
         if not self.authenticated:
@@ -141,10 +168,52 @@ class YtMusicClient:
             )
 
     def _expired(self) -> AuthExpiredError:
+        why = ""
+        if self.login.state()["source"] == "shared":
+            why = (
+                "It was copied from a browser that kept using it, which ends the copy within "
+                "hours; the separate sign-in window avoids that. "
+            )
+        elif self.login.device_bound():
+            why = BOUND_NOTE + " "
         return AuthExpiredError(
-            "YouTube Music no longer accepts the saved login. Ask the user to run this in a "
-            f"terminal: {command_text('login')}"
+            f"YouTube Music no longer accepts the saved login. {why}Ask the user to run this in "
+            f"a terminal: {command_text('login')}"
         )
+
+    def _probe(self, api: Any) -> dict[str, Any]:
+        """Ask YouTube who we are, and report its answer instead of a guess."""
+        session = getattr(api, "_session", None)
+        if session is None:
+            return {}
+        try:
+            response = session.post(
+                f"{YTM_BASE_API}account/account_menu{api.params}",
+                json=dict(api.context),
+                headers=api.headers,
+                cookies=api.cookies,
+                timeout=15,
+            )
+        except requests.RequestException as exc:
+            return {"reason": f"YouTube Music could not be reached ({type(exc).__name__})."}
+        result: dict[str, Any] = {"http_status": response.status_code}
+        try:
+            body = response.json()
+        except ValueError:
+            body = {}
+        error = body.get("error") or {}
+        if error:
+            result["youtube_error"] = redact_error(
+                f"{error.get('status') or ''} {error.get('message') or ''}"
+            )
+        result["signed_in"] = "activeAccountHeaderRenderer" in response.text
+        if result["signed_in"]:
+            result["reason"] = "YouTube accepts the login, but its answer could not be read."
+        elif response.status_code == 200:
+            result["reason"] = "YouTube answered, but treats this session as signed out."
+        else:
+            result["reason"] = f"YouTube refused the login with HTTP {response.status_code}."
+        return result
 
     def _run(self, name: str, action: Callable[[], Any], *, retry: bool = True) -> Any:
         """Run an upstream call and translate everything that can go wrong."""
@@ -193,10 +262,33 @@ class YtMusicClient:
         if auth:
             self._require_auth()
         api = self.api()
-        result = self._run(method, lambda: getattr(api, method)(*args, **kwargs))
-        if auth and not result:
-            self._verify_session(api)
+        try:
+            result = self._run(method, lambda: getattr(api, method)(*args, **kwargs))
+            if auth and not result:
+                self._verify_session(api)
+        except AuthExpiredError as expired:
+            if self._injected is not None:
+                raise
+            if self.login.refresh(force=True):
+                api = self.api()
+                return self._run(method, lambda: getattr(api, method)(*args, **kwargs))
+            if auth or kwargs.get("scope"):
+                raise
+            return self._call_signed_out(expired, method, *args, **kwargs)
         return result
+
+    def _call_signed_out(
+        self, expired: AuthExpiredError, method: str, *args: Any, **kwargs: Any
+    ) -> Any:
+        """Public music needs no login, so a dead one should not get in the way."""
+        with self._lock:
+            if self._anonymous is None:
+                self._anonymous = self._construct()
+            api = self._anonymous
+        try:
+            return self._run(method, lambda: getattr(api, method)(*args, **kwargs))
+        except MusicAssistantError:
+            raise expired from None  # private, or really gone: the login matters here
 
     def _write(self, method: str, *args: Any, **kwargs: Any) -> Any:
         """Like _call, but never repeated, and a failure status becomes an error."""
@@ -242,18 +334,29 @@ class YtMusicClient:
             try:
                 result["account"] = self.account_info()["result"]
                 result["validated"] = True
-            except AuthRequiredError as exc:
+            except MusicAssistantError as exc:
                 result.update(validated=False, message=str(exc))
+                with contextlib.suppress(MusicAssistantError):
+                    result["check"] = self._probe(self.api())
+        result["session"] = self.login.summary()
         return result
 
     def account_info(self) -> dict[str, Any]:
         self._require_auth()
-        api = self.api()
         try:
-            info = api.get_account_info()
+            try:
+                info = self.api().get_account_info()
+            except (requests.RequestException, MusicAssistantError):
+                raise
+            except Exception:  # signed-out responses lack the account header
+                if self._injected is not None or not self.login.refresh(force=True):
+                    raise
+                info = self.api().get_account_info()
+        except MusicAssistantError:
+            raise
         except requests.RequestException as exc:
             raise MusicAssistantError("YouTube Music could not be reached.") from exc
-        except Exception as exc:  # signed-out responses lack the account header
+        except Exception as exc:
             raise self._expired() from exc
         self._session_verified = True
         return {"result": {k: info[k] for k in ("accountName", "channelHandle") if info.get(k)}}

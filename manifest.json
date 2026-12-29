@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "youtube-music-assistant-mcp",
   "display_name": "YouTube Music Assistant",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Search YouTube Music, manage your library and playlists, and play music on your computer.",
   "long_description": "To use your own library, log in once in a terminal: `uvx youtube-music-assistant-mcp login`. Playback needs mpv (macOS and Linux). Unofficial, not made or endorsed by Google.",
   "author": { "name": "Shivashish Bhunia", "url": "https://github.com/sh1vvy" },

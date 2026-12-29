@@ -18,6 +18,7 @@ import requests
 
 from youtube_music_assistant.config import Settings
 from youtube_music_assistant.errors import PlayerError
+from youtube_music_assistant.session import SavedLogin
 
 EXTRA_PATHS = ("/opt/homebrew/bin", "/usr/local/bin", str(Path.home() / ".local/bin"))
 RESOLVE_TIMEOUT = 60
@@ -133,17 +134,21 @@ class StreamResolver:
             options["extractor_args"] = {"youtube": {"player_client": clients}}
         with yt_dlp.YoutubeDL(options) as ydl:
             if use_login:
-                self._load_cookies(ydl.cookiejar)
+                sent = self._load_cookies(ydl.cookiejar)
             info = ydl.extract_info(f"https://music.youtube.com/watch?v={video_id}", download=False)
+            if use_login:
+                received = {c.name: c.value for c in ydl.cookiejar if "youtube.com" in c.domain}
+                SavedLogin(self.settings).merge(sent, received)
         url = (info or {}).get("url")
         if not isinstance(url, str) or not url.startswith("http"):
             raise PlayerError("no audio stream was offered")
         return url
 
-    def _load_cookies(self, jar: Any) -> None:
+    def _load_cookies(self, jar: Any) -> str:
         """Hand the login over in memory; it is never written to a second file."""
         headers = json.loads(self.settings.auth_file.read_text(encoding="utf-8"))
-        for part in str(headers.get("cookie", "")).split(";"):
+        cookie = str(headers.get("cookie", ""))
+        for part in cookie.split(";"):
             name, separator, value = part.strip().partition("=")
             if separator:
                 jar.set_cookie(
@@ -152,6 +157,7 @@ class StreamResolver:
                         "/", True, True, int(time.time()) + 86400, False, None, None, {},
                     )
                 )  # fmt: skip
+        return cookie
 
 
 def _is_final(error: Exception) -> bool:

@@ -48,6 +48,11 @@ class Settings:
         return self.data_dir / "browser.json"
 
     @property
+    def session_file(self) -> Path:
+        """Where the login came from and when it was last renewed. Holds no secrets."""
+        return self.data_dir / "session.json"
+
+    @property
     def selection_file(self) -> Path:
         return self.data_dir / "account.json"
 

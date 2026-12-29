@@ -14,9 +14,11 @@ from youtube_music_assistant import __version__, auth
 from youtube_music_assistant.accounts import Channel, fetch_channels, find_channel, find_previous
 from youtube_music_assistant.client import YtMusicClient, client_for_headers
 from youtube_music_assistant.clients import CLIENTS, NAME, install, server_entry
-from youtube_music_assistant.config import Settings, write_private_json
+from youtube_music_assistant.config import Settings
 from youtube_music_assistant.errors import MusicAssistantError
 from youtube_music_assistant.launch import command_text
+from youtube_music_assistant.session import BOUND_NOTE, Source, keep_alive
+from youtube_music_assistant.signin import find_browser, sign_in
 
 HEADERS_HELP = """\
 Without a readable browser, copy the request headers yourself:
@@ -61,10 +63,18 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     source = login.add_mutually_exclusive_group()
+    source.add_argument(
+        "--window", action="store_true", help="sign in in a separate window (stays logged in)"
+    )
     source.add_argument("--browser", choices=auth.BROWSERS, help="browser to read the login from")
     source.add_argument("--headers-file", help="file with copied request headers or cURL command")
     source.add_argument("--stdin", action="store_true", help="read copied headers from a pipe")
     login.add_argument("--profile", help="browser profile name or path, such as 'Profile 1'")
+    login.add_argument(
+        "--private-window",
+        action="store_true",
+        help="the copied headers come from a private window that is closed now, so renew them",
+    )
     login.add_argument("--account", help="channel to use: number, @handle or name")
 
     commands.add_parser("accounts", help="list Google accounts and brand channels")
@@ -125,6 +135,21 @@ def _pick_channel(channels: list[Channel], wanted: str | None, previous: Channel
     return usable[_choose(title, labels, usable.index(fallback) + 1)]
 
 
+def _window_headers(settings: Settings) -> dict[str, str]:
+    if not _interactive():
+        raise MusicAssistantError("The sign-in window has to be started in a terminal.")
+
+    def wait() -> None:
+        print(
+            "\nA separate browser window opens. Sign in to Google there and wait until YouTube\n"
+            "Music has loaded. Then come back here. Do not close or sign out in that window."
+        )
+        _ask("Press Enter when YouTube Music shows your account: ")
+        print("Closing the window and saving the login...")
+
+    return sign_in(settings, wait)
+
+
 def _browser_headers(browser: str | None, profile: str | None) -> dict[str, str]:
     if not browser:
         found = auth.installed_browsers()
@@ -143,8 +168,11 @@ def _browser_headers(browser: str | None, profile: str | None) -> dict[str, str]
 
 
 def login(args: argparse.Namespace, settings: Settings) -> None:
-    if args.profile and (args.stdin or args.headers_file):
+    if args.private_window and not (args.stdin or args.headers_file):
+        raise MusicAssistantError("--private-window only applies to copied headers.")
+    if args.profile and not args.browser:
         raise MusicAssistantError("--profile only applies to logging in from a browser.")
+    source: Source = "own" if args.private_window else "shared"
     if args.stdin:
         headers = auth.headers_from_text(sys.stdin.read())
     elif args.headers_file:
@@ -154,7 +182,18 @@ def login(args: argparse.Namespace, settings: Settings) -> None:
         except (OSError, UnicodeDecodeError) as exc:
             raise MusicAssistantError("The headers file could not be read.") from exc
     else:
-        headers = _browser_headers(args.browser, args.profile)
+        window = args.window
+        if not window and not args.browser and _interactive() and find_browser():
+            options = [
+                "In a separate sign-in window (recommended: stays logged in)",
+                "Copy it from a browser that is already signed in (ends within hours)",
+            ]
+            window = _choose("How do you want to log in?", options) == 0
+        if window:
+            source = "own"
+            headers = _window_headers(settings)
+        else:
+            headers = _browser_headers(args.browser, args.profile)
 
     # Prove the login works before touching the one that is already saved.
     client, api = client_for_headers(settings, headers)
@@ -163,8 +202,15 @@ def login(args: argparse.Namespace, settings: Settings) -> None:
     previous = find_previous(channels, settings.load_selection(authuser))
     channel = _pick_channel(channels, args.account, previous)
     client.select(channel, headers)
-    write_private_json(settings.auth_file, headers)
+    client.login.save(headers, source)
     print(f"\nLogged in. Using {channel.label()}.")
+    if client.login.device_bound():
+        print("Warning: " + BOUND_NOTE)
+    elif source == "shared":
+        print(
+            "This copy stops working within hours if that browser stays signed in. To stay "
+            f"logged in, use: {command_text('login', '--window')}"
+        )
     if not channel.has_channel:
         print(
             "It has no YouTube channel yet, so likes and playlists may not work until one exists."
@@ -206,8 +252,13 @@ def status(args: argparse.Namespace, settings: Settings) -> int:
         print(f"Logged in as {account.get('accountName')}{handle} ({result['channel_type']}).")
     else:
         print(result["message"])
+        if result.get("check"):
+            print("YouTube's answer: " + json.dumps(result["check"], ensure_ascii=False))
         if result.get("next_step"):
             print(result["next_step"])
+    if session := result.get("session"):
+        details = [f"{key.replace('_', ' ')}: {value}" for key, value in session.items()]
+        print("Session: " + "; ".join(details))
     return 0 if result.get("validated") else 1
 
 
@@ -302,7 +353,8 @@ def doctor(settings: Settings) -> int:
             report(True, "Login", f"{name} ({result['channel_type']})")
         else:
             expired = result["authenticated"]
-            report(False, "Login", result["message"], required=expired)
+            why = (result.get("check") or {}).get("reason", "")
+            report(False, "Login", f"{result['message']} {why}".strip(), required=expired)
         if result.get("auth_file_private") is False:
             report(False, "Login file", f"other users can read it: chmod 600 {settings.auth_file}")
     except MusicAssistantError as exc:
@@ -332,9 +384,11 @@ def serve(args: argparse.Namespace) -> None:
         from youtube_music_assistant.http import serve_http
 
         token = os.environ.get("YTM_ASSISTANT_HTTP_TOKEN") or None
+        keep_alive(Settings.from_environment())
         print(f"Serving http://{args.host}:{args.port}/mcp", file=sys.stderr)
         serve_http(server, args.host, args.port, token)
         return
+    keep_alive(Settings.from_environment())
     if sys.stdin.isatty():
         print(
             "This is an MCP server: an AI app starts it and talks to it.\n"
